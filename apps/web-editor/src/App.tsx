@@ -12,7 +12,10 @@ import {
   type UdfPreviewBlock,
   type UdfPreviewInline,
   type UdfPlainTextResult,
-  type UdfReadResult
+  type UdfReadResult,
+  type UdfTextPoolPatch,
+  inspectUdfSourcePreservation,
+  writeUdfTextPoolPatches
 } from "@udf-js/reader";
 
 interface LoadedDocument {
@@ -20,7 +23,29 @@ interface LoadedDocument {
   result: UdfReadResult;
 }
 
+function buildTextPoolPatches(original: string, edited: string): UdfTextPoolPatch[] {
+  const before = Array.from(original);
+  const after = Array.from(edited);
+  if (before.length !== after.length) {
+    throw new Error("Metin havuzunun karakter sayısı değiştirilemez. Aynı sayıda Unicode karakteri kullanın.");
+  }
 
+  const patches: UdfTextPoolPatch[] = [];
+  let start = -1;
+  for (let index = 0; index <= before.length; index += 1) {
+    const changed = index < before.length && before[index] !== after[index];
+    if (changed && start < 0) start = index;
+    if (!changed && start >= 0) {
+      patches.push({
+        startOffset: start,
+        length: index - start,
+        text: after.slice(start, index).join("")
+      });
+      start = -1;
+    }
+  }
+  return patches;
+}
 
 function previewParagraphStyle(block: Extract<UdfPreviewBlock, { type: "paragraph" }>): CSSProperties {
   const style: CSSProperties = {};
@@ -166,6 +191,10 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [sourceTextDraft, setSourceTextDraft] = useState("");
+  const [sourcePatchSaving, setSourcePatchSaving] = useState(false);
+  const [sourcePatchMessage, setSourcePatchMessage] = useState<string | null>(null);
+  const [sourcePatchError, setSourcePatchError] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("yeni-belge");
   const [draftText, setDraftText] = useState("T.C.\n\nBelge metni buraya yazılır.");
   const [draftOrientation, setDraftOrientation] = useState<"portrait" | "landscape">("portrait");
@@ -186,6 +215,10 @@ export default function App() {
     () => loaded ? extractUdfPagePreview(loaded.result) : null,
     [loaded]
   );
+  const sourceInventory = useMemo(
+    () => loaded ? inspectUdfSourcePreservation(loaded.result) : null,
+    [loaded]
+  );
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -196,12 +229,17 @@ export default function App() {
     setError(null);
     setLoaded(null);
     setCopyStatus(null);
+    setSourceTextDraft("");
+    setSourcePatchMessage(null);
+    setSourcePatchError(null);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const result = readUdf(bytes);
+      setSourceTextDraft(result.contentTextPool ?? "");
       setLoaded({ name: file.name, result });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Dosya okunamadı.");
+      setSourceTextDraft("");
     } finally {
       setReading(false);
       input.value = "";
@@ -224,6 +262,39 @@ export default function App() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+  }
+
+  function downloadSourcePatchedUdf() {
+    if (!loaded || !sourceInventory?.canPatchTextPoolSafely) return;
+    setSourcePatchSaving(true);
+    setSourcePatchMessage(null);
+    setSourcePatchError(null);
+    try {
+      const originalPool = loaded.result.contentTextPool ?? "";
+      const patches = buildTextPoolPatches(originalPool, sourceTextDraft);
+      const bytes = writeUdfTextPoolPatches(loaded.result, patches);
+      const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+        type: "application/octet-stream"
+      });
+      const url = URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+      const safeName = loaded.name.replace(/\.udf$/iu, "").replace(/[\\/:*?"<>|]+/gu, "-") || "belge";
+      link.href = url;
+      link.download = safeName + "-duzenlenmis.udf";
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setSourcePatchMessage(
+        patches.length === 0
+          ? "Metinde değişiklik yok; özgün UDF baytları indirildi."
+          : patches.length + " metin aralığı kaynak XML korunarak uygulandı ve UDF indirildi."
+      );
+    } catch (cause) {
+      setSourcePatchError(cause instanceof Error ? cause.message : "Kaynak korumalı düzenleme uygulanamadı.");
+    } finally {
+      setSourcePatchSaving(false);
+    }
   }
 
   async function downloadDraftUdf() {
@@ -292,9 +363,9 @@ export default function App() {
       </section>
 
       <section className="notice" role="note">
-        <strong>Önemli:</strong> Dosyalar tarayıcıda işlenir, sunucuya yüklenmez. Yeni belge oluşturma
-        aracı yalnızca A4 ve desteklenen metin biçimlerini yazar; açılmış bir UDF dosyasını henüz
-        düzenleyip yeniden kaydetmez.
+        <strong>Önemli:</strong> Dosyalar tarayıcıda işlenir, sunucuya yüklenmez. Kaynak korumalı
+        düzenleme yalnızca desteklenen tek-CDATА metin havuzunda, karakter sayısını değiştirmeyen
+        metin değişikliklerini kaydeder. Yapısal düzenleme, metin ekleme ve silme henüz desteklenmez.
       </section>
 
       <section className="panel new-document-panel" aria-label="Yeni UDF belgesi oluştur">
@@ -384,6 +455,62 @@ export default function App() {
             </article>
           </section>
 
+          {sourceInventory && (
+            <section className="panel source-edit-panel" aria-label="Kaynak korumalı metin düzenleme">
+              <div className="panel-heading">
+                <div>
+                  <h2>Kaynak korumalı metin düzenleme</h2>
+                  <p>Bilinen metin havuzunu değiştirir; paragraf, tablo, bilinmeyen XML ve arşiv girdilerini yeniden oluşturmaz.</p>
+                </div>
+                <span className="panel-tag">{sourceInventory.canPatchTextPoolSafely ? "KAYNAK YAMASI UYGUN" : "YALNIZCA OKUMA"}</span>
+              </div>
+              {sourceInventory.canPatchTextPoolSafely && sourceInventory.textPoolLengthCodePoints <= 250000 ? (
+                <>
+                  <div className="draft-form">
+                    <label className="draft-field draft-text-field">
+                      <span>Metin havuzu · {sourceInventory.textPoolLengthCodePoints.toLocaleString("tr-TR")} Unicode karakter</span>
+                      <textarea
+                        className="draft-textarea"
+                        value={sourceTextDraft}
+                        onChange={(event) => {
+                          setSourceTextDraft(event.currentTarget.value);
+                          setSourcePatchMessage(null);
+                          setSourcePatchError(null);
+                        }}
+                        rows={12}
+                        spellCheck
+                      />
+                    </label>
+                  </div>
+                  <div className="draft-actions">
+                    <button
+                      type="button"
+                      className="download-button"
+                      onClick={downloadSourcePatchedUdf}
+                      disabled={sourcePatchSaving || sourceTextDraft === (loaded.result.contentTextPool ?? "")}
+                    >
+                      {sourcePatchSaving ? "Kaynak korunarak kaydediliyor…" : "Düzenlenmiş UDF indir"}
+                    </button>
+                    <span className="draft-hint">Karakter sayısı aynı kalmalı. Unicode kod noktaları esas alınır; metin ekleme/silme engellenir.</span>
+                  </div>
+                  {sourcePatchMessage && <p className="draft-message" role="status">{sourcePatchMessage}</p>}
+                  {sourcePatchError && <p className="draft-error" role="alert">{sourcePatchError}</p>}
+                </>
+              ) : (
+                <div className="draft-form">
+                  <p className="draft-hint">
+                    {sourceInventory.textPoolLengthCodePoints > 250000
+                      ? "Metin havuzu tarayıcı düzenleme alanı için 250.000 karakter sınırını aşıyor."
+                      : sourceInventory.limitations.join(" ")}
+                  </p>
+                </div>
+              )}
+              <p className="draft-hint" style={{ padding: "0 20px 16px" }}>
+                {sourceInventory.opaqueArchiveEntries.length.toLocaleString("tr-TR")} opak ZIP girdisi içerik baytları düzeyinde korunur.
+                ZIP sıkıştırma akışı ve arşiv zaman damgaları yeniden oluşturulur.
+              </p>
+            </section>
+          )}
           {loaded.result.warnings.map((warning) => (
             <section className="warning-banner" role="status" key={warning}>{warning}</section>
           ))}
