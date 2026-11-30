@@ -27,6 +27,8 @@ export interface UdfPreviewImageRun {
   dataUrl?: string;
   sourceWidth?: string;
   sourceHeight?: string;
+  widthPt?: number;
+  heightPt?: number;
 }
 
 export type UdfPreviewInline = UdfPreviewTextRun | UdfPreviewImageRun;
@@ -71,6 +73,7 @@ export interface UdfPreviewTable {
   type: "table";
   rows: UdfPreviewTableRow[];
   attributes: Readonly<Record<string, string>>;
+  columnWidthsPt?: number[];
 }
 
 export interface UdfPreviewImage {
@@ -79,6 +82,8 @@ export interface UdfPreviewImage {
   dataUrl?: string;
   sourceWidth?: string;
   sourceHeight?: string;
+  widthPt?: number;
+  heightPt?: number;
 }
 
 export interface UdfPreviewPageBreak {
@@ -108,6 +113,8 @@ export interface UdfPagePreview {
   pages: UdfPreviewPage[];
   header: UdfPreviewBlock[];
   footer: UdfPreviewBlock[];
+  /** Resolved base style selected by the elements resolver, when present. */
+  defaultMarks: UdfPreviewMarks;
   /** Raw pageFormat values, preserved alongside the preview interpretation. */
   pageFormat: Readonly<Record<string, string>>;
   pageGeometry: UdfPageGeometry;
@@ -253,7 +260,9 @@ function imageRun(element: XmlElement, warnings: Set<string>): UdfPreviewImageRu
     alt: "UDF belgesine gömülü görsel",
     dataUrl: imageDataUrl(element, warnings),
     sourceWidth: element.attributes.width,
-    sourceHeight: element.attributes.height
+    sourceHeight: element.attributes.height,
+    widthPt: finiteAttribute(element.attributes, ["width"], 1, 2000),
+    heightPt: finiteAttribute(element.attributes, ["height"], 1, 2000)
   };
 }
 
