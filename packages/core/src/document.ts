@@ -33,7 +33,9 @@ export function createDocument(options: CreateDocumentOptions = {}): UdfDocument
     },
     blocks: [],
     header: [],
+    headerAttributes: {},
     footer: [],
+    footerAttributes: {},
     styles: [],
     assets: [],
     extensions: []
