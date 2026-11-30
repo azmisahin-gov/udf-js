@@ -10,7 +10,7 @@ function escapeHtml(value: string): string {
 }
 
 function renderRun(run: ParagraphRun): string {
-  if (run.type === "tab") return '<span class="udf-tab" style="white-space:pre">\\t</span>';
+  if (run.type === "tab") return '<span class="udf-tab" style="white-space:pre">' + "\t" + "</span>";
   let html = escapeHtml(run.text);
   const marks = run.marks;
   if (marks?.bold) html = "<strong>" + html + "</strong>";
@@ -99,11 +99,13 @@ export function renderToHtml(document: UdfDocument): string {
   const landscape = document.page.orientation === "landscape";
   const width = landscape ? document.page.height : document.page.width;
   const height = landscape ? document.page.width : document.page.height;
-  const header = document.header.length
-    ? '<header class="udf-header">' + document.header.map((block) => renderBlock(block)).join("\n") + "</header>"
+  const header = document.header.length || Object.keys(document.headerAttributes).length
+    ? '<header class="udf-header">' + document.header.map((block) => renderBlock(block)).join("\n") +
+      renderPageNumberPlaceholder(document.headerAttributes, "header") + "</header>"
     : "";
-  const footer = document.footer.length
-    ? '<footer class="udf-footer">' + document.footer.map((block) => renderBlock(block)).join("\n") + "</footer>"
+  const footer = document.footer.length || Object.keys(document.footerAttributes).length
+    ? '<footer class="udf-footer">' + document.footer.map((block) => renderBlock(block)).join("\n") +
+      renderPageNumberPlaceholder(document.footerAttributes, "footer") + "</footer>"
     : "";
 
   return '<article class="udf-document" data-format-id="' + escapeHtml(document.formatId) +
