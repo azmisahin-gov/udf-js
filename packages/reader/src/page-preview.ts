@@ -327,7 +327,9 @@ function listMarker(
   const numbered = enabled(attributes.Numbered);
   if (!bulleted && !numbered) {
     state.activeKey = undefined;
-    state.counters.delete("anonymous");
+    for (const key of state.counters.keys()) {
+      if (key.startsWith("anonymous:")) state.counters.delete(key);
+    }
     return undefined;
   }
 
@@ -549,7 +551,7 @@ function parseBlocks(
         // These sections are extracted separately and not duplicated in body.
         break;
       default:
-        blocks.push(...parseBlocks(element, pool, warnings));
+        blocks.push(...parseBlocks(element, pool, warnings, defaultMarks, listState));
         break;
     }
   }
@@ -682,7 +684,7 @@ export function extractUdfPagePreview(
     warnings.add("UTF-16 offset compatibility mode is active while the text pool contains supplementary characters; verify the preview ranges.");
   }
 
-  return { pages, header, footer, pageFormat, offsetUnit, warnings: [...warnings] };
+  return { pages, header, footer, defaultMarks, pageFormat, pageGeometry, offsetUnit, warnings: [...warnings] };
 }
 
 function hasUnknownAlignment(blocks: UdfPreviewBlock[]): boolean {
