@@ -1,5 +1,5 @@
 import { writeZipContainer } from "@udf-js/container";
-import { escapeCdata, type XmlCdata, type XmlElement } from "@udf-js/xml";
+import { escapeCdata, escapeXmlAttribute, parseXml, type XmlCdata, type XmlElement } from "@udf-js/xml";
 import type { UdfReadResult, UdfContainerEntryInfo } from "./index.js";
 import type { UdfOffsetUnit } from "./text-pool.js";
 
@@ -418,10 +418,13 @@ export function writeUdfTextPoolEdits(
 
   const offsetUnit = options.offsetUnit ?? "codePoint";
   const rangeInventory = collectTextRanges(document, offsetUnit);
-  if (rangeInventory.limitations.length > 0) {
+  const fatalRangeLimitations = rangeInventory.limitations.filter(
+    (limitation) => !limitation.startsWith("No startOffset/length text references")
+  );
+  if (fatalRangeLimitations.length > 0) {
     throw new Error(
       "The source text ranges cannot be safely rebased: " +
-      rangeInventory.limitations.join(" ")
+      fatalRangeLimitations.join(" ")
     );
   }
 
@@ -482,6 +485,244 @@ export function writeUdfTextPoolEdits(
   }
   archiveEntries["content.xml"] = new TextEncoder().encode(patchedXml);
   return writeZipContainer(archiveEntries);
+}
+
+export interface UdfParagraphStructureOptions {
+  /** Insert after this zero-based direct body-paragraph index. Omit to append before the first footer. */
+  afterParagraphIndex?: number;
+  /** Raw UDF paragraph Alignment code; defaults to 0 without inferring an enum name. */
+  alignmentCode?: number;
+  /** Offset interpretation. Code points are the default. */
+  offsetUnit?: UdfOffsetUnit;
+  fontFamily?: string;
+  fontSize?: number;
+}
+
+function getElementsSection(document: UdfReadResult): XmlElement | undefined {
+  const node = document.xml.root.children.find(
+    (child) => child.type === "element" && child.name === "elements"
+  );
+  return node?.type === "element" ? node : undefined;
+}
+
+function archiveWithContentXml(document: UdfReadResult, contentXml: string): Uint8Array {
+  const entries = Object.create(null) as Record<string, Uint8Array>;
+  for (const [path, payload] of Object.entries(document.entries)) {
+    entries[path] = new Uint8Array(payload);
+  }
+  entries["content.xml"] = new TextEncoder().encode(contentXml);
+  return writeZipContainer(entries);
+}
+
+function collectElementSubtree(root: XmlElement): Set<XmlElement> {
+  const result = new Set<XmlElement>();
+  const visit = (element: XmlElement): void => {
+    result.add(element);
+    for (const child of element.children) {
+      if (child.type === "element") visit(child);
+    }
+  };
+  visit(root);
+  return result;
+}
+
+/**
+ * Inserts one plain-text paragraph as a direct child of <elements>. The text
+ * pool is appended, so existing offsets do not move. This operation does not
+ * insert into tables or header/footer sections.
+ */
+export function insertUdfParagraph(
+  document: UdfReadResult,
+  text: string,
+  options: UdfParagraphStructureOptions = {}
+): Uint8Array {
+  if (typeof text !== "string" || text.length === 0) {
+    throw new TypeError("A non-empty paragraph text is required.");
+  }
+  if (/[\r\n]/u.test(text)) {
+    throw new Error("insertUdfParagraph accepts one paragraph at a time; line breaks are not allowed in text.");
+  }
+  assertXmlCharacters(text);
+
+  const inventory = inspectUdfSourcePreservation(document);
+  if (!inventory.canPatchTextPoolSafely) {
+    throw new Error(
+      "The source is not eligible for paragraph insertion: " +
+      inventory.limitations.join(" ")
+    );
+  }
+
+  const offsetUnit = options.offsetUnit ?? "codePoint";
+  const rangeInventory = collectTextRanges(document, offsetUnit);
+  const fatalLimitations = rangeInventory.limitations.filter(
+    (limitation) => !limitation.startsWith("No startOffset/length text references")
+  );
+  if (fatalLimitations.length > 0) {
+    throw new Error(
+      "Existing text ranges are not valid enough for paragraph insertion: " +
+      fatalLimitations.join(" ")
+    );
+  }
+
+  const elements = getElementsSection(document);
+  if (!elements || elements.selfClosing || elements.endTagStart === undefined) {
+    throw new Error("A non-empty <elements> section is required for paragraph insertion.");
+  }
+
+  const paragraphs = elements.children.filter(
+    (node): node is XmlElement => node.type === "element" && node.name === "paragraph"
+  );
+  let insertAt: number;
+  let insertionPrefix = "\n";
+  let insertionSuffix = "";
+
+  if (options.afterParagraphIndex !== undefined) {
+    const index = options.afterParagraphIndex;
+    if (!Number.isSafeInteger(index) || index < 0 || index >= paragraphs.length) {
+      throw new RangeError("afterParagraphIndex must identify an existing direct body paragraph.");
+    }
+    insertAt = paragraphs[index]!.endOffset;
+  } else {
+    const firstFooter = elements.children.find(
+      (node) => node.type === "element" && node.name === "footer"
+    );
+    insertAt = firstFooter?.startOffset ?? elements.endTagStart;
+    insertionSuffix = "\n";
+  }
+
+  const alignmentCode = options.alignmentCode ?? 0;
+  if (!Number.isSafeInteger(alignmentCode) || alignmentCode < 0 || alignmentCode > 9) {
+    throw new RangeError("alignmentCode must be an integer from 0 through 9.");
+  }
+  const fontFamily = options.fontFamily ?? "Times New Roman";
+  if (!fontFamily.trim()) throw new Error("fontFamily must not be empty.");
+  assertXmlCharacters(fontFamily);
+  const fontSize = options.fontSize ?? 12;
+  if (!Number.isFinite(fontSize) || fontSize <= 0 || fontSize > 200) {
+    throw new RangeError("fontSize must be greater than 0 and at most 200.");
+  }
+
+  const originalPool = document.contentTextPool ?? "";
+  const originalUnits = units(originalPool, offsetUnit);
+  const paragraphText = text + "\n";
+  const paragraphUnits = units(paragraphText, offsetUnit);
+  const paragraphXml =
+    '<paragraph Alignment="' + alignmentCode + '">' +
+    '<content startOffset="' + originalUnits.length +
+    '" length="' + paragraphUnits.length +
+    '" family="' + escapeXmlAttribute(fontFamily) +
+    '" size="' + fontSize + '" />' +
+    "</paragraph>";
+
+  const cdata = getTextPoolCdata(document)!;
+  const cdataDataStart = cdata.startOffset + "<![CDATA[".length;
+  const cdataDataEnd = cdata.endOffset - "]]>".length;
+  const patchedXml = applySourceReplacements(document.originalContentXml, [
+    {
+      start: cdataDataStart,
+      end: cdataDataEnd,
+      value: escapeCdata(originalPool + paragraphText)
+    },
+    {
+      start: insertAt,
+      end: insertAt,
+      value: insertionPrefix + paragraphXml + insertionSuffix
+    }
+  ]);
+
+  return archiveWithContentXml(document, patchedXml);
+}
+
+/**
+ * Removes one direct body paragraph and the contiguous text-pool span it owns.
+ * Remaining source ranges are rebased. Shared/overlapping ranges, gaps in the
+ * paragraph's pool allocation, and malformed source references are rejected.
+ */
+export function removeUdfParagraph(
+  document: UdfReadResult,
+  paragraphIndex: number,
+  options: Pick<UdfParagraphStructureOptions, "offsetUnit"> = {}
+): Uint8Array {
+  const inventory = inspectUdfSourcePreservation(document);
+  if (!inventory.canPatchTextPoolSafely) {
+    throw new Error(
+      "The source is not eligible for paragraph removal: " +
+      inventory.limitations.join(" ")
+    );
+  }
+
+  const elements = getElementsSection(document);
+  if (!elements) throw new Error("The template has no <elements> section.");
+  const paragraphs = elements.children.filter(
+    (node): node is XmlElement => node.type === "element" && node.name === "paragraph"
+  );
+  if (!Number.isSafeInteger(paragraphIndex) || paragraphIndex < 0 || paragraphIndex >= paragraphs.length) {
+    throw new RangeError("paragraphIndex must identify an existing direct body paragraph.");
+  }
+
+  const paragraph = paragraphs[paragraphIndex]!;
+  const offsetUnit = options.offsetUnit ?? "codePoint";
+  const rangeInventory = collectTextRanges(document, offsetUnit);
+  const fatalLimitations = rangeInventory.limitations.filter(
+    (limitation) => !limitation.startsWith("No startOffset/length text references")
+  );
+  if (fatalLimitations.length > 0) {
+    throw new Error(
+      "Source text references are not valid enough for paragraph removal: " +
+      fatalLimitations.join(" ")
+    );
+  }
+
+  const removedNodes = collectElementSubtree(paragraph);
+  const ownRanges = rangeInventory.ranges.filter((range) => removedNodes.has(range.element));
+  const sourceAfterRemoval =
+    document.originalContentXml.slice(0, paragraph.startOffset) +
+    document.originalContentXml.slice(paragraph.endOffset);
+
+  if (ownRanges.length === 0) {
+    return archiveWithContentXml(document, sourceAfterRemoval);
+  }
+
+  const intervals = ownRanges
+    .filter((range) => range.end > range.start)
+    .map((range) => ({ start: range.start, end: range.end }))
+    .sort((left, right) => left.start - right.start || left.end - right.end);
+
+  if (intervals.length === 0) {
+    return archiveWithContentXml(document, sourceAfterRemoval);
+  }
+
+  const poolStart = intervals[0]!.start;
+  let poolEnd = intervals[0]!.end;
+  for (let index = 1; index < intervals.length; index += 1) {
+    const interval = intervals[index]!;
+    if (interval.start > poolEnd) {
+      throw new Error(
+        "The paragraph uses non-contiguous text-pool ranges; remove it manually or edit its source structure."
+      );
+    }
+    poolEnd = Math.max(poolEnd, interval.end);
+  }
+
+  const sharedOutsideRange = rangeInventory.ranges.some((range) =>
+    !removedNodes.has(range.element) &&
+    range.end > poolStart &&
+    range.start < poolEnd
+  );
+  if (sharedOutsideRange) {
+    throw new Error("The paragraph text is referenced by another XML element; refusing to remove shared text.");
+  }
+
+  const modifiedDocument: UdfReadResult = {
+    ...document,
+    xml: parseXml(sourceAfterRemoval),
+    originalContentXml: sourceAfterRemoval
+  };
+  return writeUdfTextPoolEdits(
+    modifiedDocument,
+    [{ startOffset: poolStart, deleteLength: poolEnd - poolStart, text: "" }],
+    { offsetUnit }
+  );
 }
 
 /** Compatibility API for equal-length replacements (no offset rebasing is needed). */
