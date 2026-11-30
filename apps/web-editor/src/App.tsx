@@ -1,75 +1,160 @@
-import { useMemo, useState } from "react";
-import { addParagraph, createDocument } from "@udf-js/core";
-import { renderToHtml } from "@udf-js/renderer";
+import { useState } from "react";
+import { readUdf, writeOriginalUdf, type UdfReadResult } from "@udf-js/reader";
+
+interface LoadedDocument {
+  name: string;
+  result: UdfReadResult;
+}
 
 export default function App() {
-  const [text, setText] = useState(
-    "UDF-JS Web Editor\n\nBu editör ilk geliştirme aşamasındadır. Şimdilik metin taslağı ve belge modeli önizlemesi sunar."
-  );
+  const [loaded, setLoaded] = useState<LoadedDocument | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
 
-  const preview = useMemo(() => {
-    const document = createDocument();
-    for (const line of text.split(/\r?\n/u)) addParagraph(document, line);
-    return renderToHtml(document);
-  }, [text]);
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    setReading(true);
+    setError(null);
+    setLoaded(null);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const result = readUdf(bytes);
+      setLoaded({ name: file.name, result });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Dosya okunamadı.");
+    } finally {
+      setReading(false);
+      input.value = "";
+    }
+  }
+
+  function downloadOriginal() {
+    if (!loaded) return;
+    const bytes = writeOriginalUdf(loaded.result);
+    const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+      type: "application/octet-stream"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = window.document.createElement("a");
+    link.href = url;
+    link.download = loaded.name.toLowerCase().endsWith(".udf")
+      ? loaded.name.replace(/\.udf$/iu, "-original.udf")
+      : "belge-original.udf";
+    window.document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <main className="app-shell">
       <header className="topbar">
-        <a className="brand" href="../" aria-label="UDF-JS home">
+        <a className="brand" href="../" aria-label="UDF-JS ana sayfa">
           <span className="brand-mark">U</span>
           <span>UDF-JS</span>
         </a>
-        <span className="topbar-caption">Web Editor · Preview</span>
+        <span className="topbar-caption">UDF Reader · File Inspector</span>
         <a className="home-link" href="../">Proje sayfası</a>
       </header>
 
       <section className="intro">
         <div>
-          <p className="eyebrow">DOCUMENT TOOLKIT</p>
-          <h1>UDF Web Editor</h1>
-          <p className="lead">UDF-JS ortak belge modeli üzerine kurulan tarayıcı tabanlı editörün ilk prototipi.</p>
+          <p className="eyebrow">YEREL DOSYA İNCELEME</p>
+          <h1>UDF Belge Okuyucu</h1>
+          <p className="lead">
+            UDF arşivini tarayıcıda açın; XML yapısını, metin havuzunu ve dosya girişlerini inceleyin.
+            Dosyanız herhangi bir sunucuya gönderilmez.
+          </p>
         </div>
-        <span className="status">Deneysel prototip</span>
+        <span className="status">Reader · Deneysel</span>
       </section>
 
-      <section className="notice" role="status">
-        <strong>Geliştirme notu:</strong> Bu sürüm henüz UDF dosyası açmaz veya UDF çıktısı üretmez.
-        Reader ve Writer, gerçek UYAP örnekleriyle doğrulama tamamlandıkça etkinleştirilecektir.
+      <section className="notice" role="note">
+        <strong>Önemli:</strong> Bu sürüm dosyayı okur ve özgün baytları değiştirmeden indirebilir.
+        Henüz içerik düzenleyip UDF olarak yeniden yazmaz; resmî UYAP Editör uyumluluğu veya hukuki evrak üretimi garantisi vermez.
       </section>
 
-      <section className="workspace">
-        <div className="panel editor-panel">
-          <div className="panel-heading">
-            <div><h2>Metin taslağı</h2><p>Her satır belge modelinde ayrı bir paragraf olur.</p></div>
-            <span className="panel-tag">EDITOR</span>
-          </div>
-          <textarea
-            aria-label="Document text"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            spellCheck
-          />
-          <div className="panel-footer">
-            <span>{text.length} karakter</span>
-            <button type="button" onClick={() => setText("")}>Temizle</button>
-          </div>
-        </div>
-
-        <div className="panel preview-panel">
-          <div className="panel-heading">
-            <div><h2>Sayfa önizlemesi</h2><p>Normalize edilmiş belge modelinin HTML görünümü.</p></div>
-            <span className="panel-tag">PREVIEW</span>
-          </div>
-          <div className="paper-wrap">
-            <div className="paper" dangerouslySetInnerHTML={{ __html: preview }} />
-          </div>
-        </div>
+      <section className="reader-toolbar" aria-label="Dosya işlemleri">
+        <label className="file-button">
+          <span>{reading ? "Dosya okunuyor…" : "UDF dosyası aç"}</span>
+          <input type="file" accept=".udf,application/zip,application/octet-stream" onChange={handleFileChange} disabled={reading} />
+        </label>
+        <button type="button" className="download-button" onClick={downloadOriginal} disabled={!loaded}>
+          Özgün UDF dosyasını indir
+        </button>
+        {loaded && <span className="loaded-file" title={loaded.name}>{loaded.name}</span>}
       </section>
+
+      {error && <section className="error-banner" role="alert"><strong>Dosya açılamadı:</strong> {error}</section>}
+
+      {loaded ? (
+        <>
+          <section className="metadata-grid" aria-label="Belge bilgileri">
+            <article className="metadata-card">
+              <span className="metadata-label">Format kimliği</span>
+              <strong>{loaded.result.formatId ?? "Belirtilmemiş"}</strong>
+            </article>
+            <article className="metadata-card">
+              <span className="metadata-label">Arşiv girdisi</span>
+              <strong>{loaded.result.entryInfo.length}</strong>
+            </article>
+            <article className="metadata-card">
+              <span className="metadata-label">Metin havuzu</span>
+              <strong>{loaded.result.contentTextPool === undefined ? "Yok" : "Bulundu"}</strong>
+            </article>
+          </section>
+
+          {loaded.result.warnings.map((warning) => (
+            <section className="warning-banner" role="status" key={warning}>{warning}</section>
+          ))}
+
+          <section className="workspace reader-workspace">
+            <div className="panel">
+              <div className="panel-heading">
+                <div><h2>Arşiv içeriği</h2><p>Dosya adları ve açılmış veri boyutları.</p></div>
+                <span className="panel-tag">ZIP</span>
+              </div>
+              <ul className="entries-list">
+                {loaded.result.entryInfo.map((entry) => (
+                  <li key={entry.path}>
+                    <code>{entry.path}</code>
+                    <span>{entry.size.toLocaleString("tr-TR")} bayt</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="panel">
+              <div className="panel-heading">
+                <div><h2>Metin havuzu</h2><p>content.xml içindeki CDATA/metin içeriği.</p></div>
+                <span className="panel-tag">CONTENT</span>
+              </div>
+              <pre className="source-preview">{loaded.result.contentTextPool ?? "Bu belgede üst düzey content metin havuzu bulunamadı."}</pre>
+            </div>
+          </section>
+
+          <section className="panel xml-panel">
+            <div className="panel-heading">
+              <div><h2>Özgün content.xml</h2><p>Okunurken biçimlendirilmeden korunan XML kaynağı.</p></div>
+              <span className="panel-tag">SOURCE</span>
+            </div>
+            <pre className="source-preview xml-source">{loaded.result.originalContentXml}</pre>
+          </section>
+        </>
+      ) : (
+        <section className="empty-state">
+          <div className="empty-icon">UDF</div>
+          <h2>İncelemek için bir UDF dosyası seçin</h2>
+          <p>İçerik bu tarayıcı oturumunda işlenir. Dosyanın özgün ZIP baytları bellekte tutulur ve istenirse aynen indirilebilir.</p>
+        </section>
+      )}
 
       <footer className="footer">
-        <span>UDF-JS · Open source project</span>
-        <a href="https://github.com/azmisahin-gov/udf-js">GitHub repository</a>
+        <span>UDF-JS · MIT lisanslı açık kaynak</span>
+        <a href="https://github.com/azmisahin-gov/udf-js">GitHub deposu</a>
       </footer>
     </main>
   );
