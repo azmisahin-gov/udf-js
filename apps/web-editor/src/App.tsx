@@ -345,7 +345,7 @@ export default function App() {
     });
     const url = URL.createObjectURL(blob);
     const link = window.document.createElement("a");
-    const safeName = loaded.name.replace(/\\.udf$/iu, "").replace(/[\\\\/:*?"<>|]+/gu, "-") || "belge";
+    const safeName = loaded.name.replace(/\.udf$/iu, "").replace(/[\\/:*?"<>|]+/gu, "-") || "belge";
     link.href = url;
     link.download = safeName + suffix + ".udf";
     window.document.body.appendChild(link);
