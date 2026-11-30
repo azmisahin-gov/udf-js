@@ -22,6 +22,8 @@ export function createDocument(options: CreateDocumentOptions = {}): UdfDocument
       height: page.height ?? A4_HEIGHT_PT,
       unit: "pt",
       orientation: page.orientation ?? "portrait",
+      ...(page.headerOffset !== undefined ? { headerOffset: page.headerOffset } : {}),
+      ...(page.footerOffset !== undefined ? { footerOffset: page.footerOffset } : {}),
       margins: {
         top: page.margins?.top ?? 42.525,
         right: page.margins?.right ?? 42.525,
