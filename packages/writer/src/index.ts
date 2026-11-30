@@ -311,6 +311,16 @@ function serializeParagraph(
   if (block.lineSpacing !== undefined) attributes.push('LineSpacing="' + formatNumber(block.lineSpacing, path + ".lineSpacing", -0.9, 3) + '"');
   if (block.spaceBefore !== undefined) attributes.push('SpaceAbove="' + formatNumber(block.spaceBefore, path + ".spaceBefore", 0, 720) + '"');
   if (block.spaceAfter !== undefined) attributes.push('SpaceBelow="' + formatNumber(block.spaceAfter, path + ".spaceAfter", 0, 720) + '"');
+  if (block.tabStops?.length) {
+    if (block.tabStops.length > 100) fail("A paragraph cannot contain more than 100 tab stops", path + ".tabStops");
+    const encoded = block.tabStops.map((stop, index) => {
+      const stopPath = path + ".tabStops[" + index + "]";
+      return formatNumber(stop.position, stopPath + ".position", 0, 2000) + ":" +
+        integerAttribute(stop.alignmentCode, stopPath + ".alignmentCode", 0, 9) + ":" +
+        integerAttribute(stop.leaderCode, stopPath + ".leaderCode", 0, 9);
+    }).join(",");
+    attributes.push('TabSet="' + encoded + '"');
+  }
 
   let contents = "";
   if (block.runs.length === 0 || block.runs.every((run) => run.text.length === 0)) {
@@ -320,8 +330,13 @@ function serializeParagraph(
     block.runs.forEach((run, runIndex) => {
       if (typeof run.text !== "string") fail("Text run content must be a string", path + ".runs[" + runIndex + "]");
       const range = pool.append(run.text);
-      contents += '<content startOffset="' + range.startOffset + '" length="' + range.length +
-        '"' + serializeMarks(run.marks, path + ".runs[" + runIndex + "].marks") + ' />';
+      if (run.type === "tab") {
+        if (run.text !== "\\t") fail("Tab runs must contain exactly one tab character", path + ".runs[" + runIndex + "]");
+        contents += '<tab startOffset="' + range.startOffset + '" length="' + range.length + '" />';
+      } else {
+        contents += '<content startOffset="' + range.startOffset + '" length="' + range.length +
+          '"' + serializeMarks(run.marks, path + ".runs[" + runIndex + "].marks") + ' />';
+      }
     });
   }
 
@@ -334,6 +349,19 @@ function serializeParagraph(
     pool.append("\n");
   }
   return "<paragraph " + attributes.join(" ") + ">" + contents + "</paragraph>";
+}
+
+
+function serializeSectionAttributes(attributes: Readonly<Record<string, string>>, path: string): string {
+  const pairs: string[] = [];
+  for (const [name, value] of Object.entries(attributes)) {
+    if (!/^[A-Za-z_:][A-Za-z0-9_.:-]*$/u.test(name)) {
+      fail("Invalid XML attribute name in page section metadata", path + "." + name);
+    }
+    assertXmlCharacters(value, path + "." + name);
+    pairs.push(name + '="' + escapeXmlAttribute(value) + '"');
+  }
+  return pairs.length ? " " + pairs.join(" ") : "";
 }
 
 function serializeTableBorder(border: import("@udf-js/core").TableBorder, path: string): string {
@@ -383,8 +411,20 @@ function serializeBlock(
           if (cell.backgroundColor !== undefined) {
             attributes.push('fillColor="' + colorToArgb(cell.backgroundColor, cellPath + ".backgroundColor") + '"');
           }
-          const border = cell.border ?? block.border;
-          if (border) attributes.push(serializeTableBorder(border, cellPath + ".border"));
+          if (cell.borders && Object.keys(cell.borders).length > 0) {
+            const edges = Object.entries(cell.borders) as Array<[import("@udf-js/core").TableBorderEdge, Omit<import("@udf-js/core").TableBorder, "edges">]>;
+            const first = edges[0]![1];
+            const same = edges.every(([, border]) =>
+              border.width === first.width && border.style === first.style && border.color === first.color
+            );
+            if (!same) {
+              fail("UDF cell XML uses one shared border style for all borderSpec edges; independent per-edge styles cannot be serialized without loss", cellPath + ".borders");
+            }
+            attributes.push(serializeTableBorder({ ...first, edges: edges.map(([edge]) => edge) }, cellPath + ".borders"));
+          } else {
+            const border = cell.border ?? block.border;
+            if (border) attributes.push(serializeTableBorder(border, cellPath + ".border"));
+          }
 
           const cellBlocks = cell.blocks.length > 0
             ? cell.blocks.map((nested, nestedIndex) =>
@@ -461,9 +501,15 @@ export function serializeUdfXml(document: UdfDocument, options: UdfWriterOptions
     "<content><![CDATA[" + escapeCdata(pool.value) + "]]></content>",
     serializePageFormat(document),
     '<elements resolver="' + resolver + '">' +
-      (document.header.length ? "<header>" + serializeBlocks(document.header, pool, assets, "header") + "</header>" : "") +
+      (document.header.length || Object.keys(document.headerAttributes).length
+        ? "<header" + serializeSectionAttributes(document.headerAttributes, "header") + ">" +
+          serializeBlocks(document.header, pool, assets, "header") + "</header>"
+        : "") +
       body +
-      (document.footer.length ? "<footer>" + serializeBlocks(document.footer, pool, assets, "footer") + "</footer>" : "") +
+      (document.footer.length || Object.keys(document.footerAttributes).length
+        ? "<footer" + serializeSectionAttributes(document.footerAttributes, "footer") + ">" +
+          serializeBlocks(document.footer, pool, assets, "footer") + "</footer>"
+        : "") +
       "</elements>",
     serializeStyles(document, resolver),
     "</template>"
