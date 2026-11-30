@@ -336,6 +336,7 @@ function listMarker(
   const level = finiteAttribute(attributes, ["ListLevel"], 0, 32) ?? 0;
   const listId = attributes.ListId?.trim() || "anonymous";
   const key = listId + ":" + level + ":" + (numbered ? "number" : "bullet");
+  if (listId === "anonymous" && state.activeKey !== key) state.counters.set(key, 0);
   state.activeKey = key;
 
   if (bulleted) {
