@@ -40,7 +40,8 @@
 - [ ] Recursive tables, merged cells, nested tables, and cell formatting.
 - [ ] Images and placement semantics.
 - [ ] Headers, footers, lists, page breaks, and page numbering.
-- [ ] Add renderer support and compatibility fixtures for every feature.
+- [x] Add an approximate page preview model for observed paragraphs, character marks, tables, images, headers/footers, and page breaks.
+- [ ] Verify page geometry, orientation, alignment codes, spacing, list semantics, and table pagination against official-editor fixtures.
 
 ## Phase 5 — Web editor
 
@@ -50,7 +51,8 @@
 - [x] Show heuristic official-letter field groups with confidence and a plain-text fallback.
 - [x] Download the original UDF unchanged.
 - [ ] Rich-text editing and document model adapter.
-- [ ] Page-oriented preview for verified document structures.
+- [x] Show an approximate page preview from observed XML structure with explicit unresolved-setting warnings.
+- [ ] Reproduce exact page geometry and pagination from verified UYAP Editor mappings.
 - [ ] Import/export for edited UDF documents after Writer validation.
 
 ## Phase 6 — Release
