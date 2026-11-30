@@ -1,4 +1,6 @@
 import { useMemo, useState, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
+import { addParagraph, createDocument, type TextAlignment } from "@udf-js/core";
+import { writeUdf } from "@udf-js/writer";
 import {
   analyzeOfficialLetter,
   extractUdfPagePreview,
@@ -160,6 +162,13 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("yeni-belge");
+  const [draftText, setDraftText] = useState("T.C.\\n\\nBelge metni buraya yazılır.");
+  const [draftOrientation, setDraftOrientation] = useState<"portrait" | "landscape">("portrait");
+  const [draftAlignment, setDraftAlignment] = useState<TextAlignment>("left");
+  const [generating, setGenerating] = useState(false);
+  const [draftMessage, setDraftMessage] = useState<string | null>(null);
+  const [draftError, setDraftError] = useState<string | null>(null);
 
   const plainText: UdfPlainTextResult | null = useMemo(
     () => loaded ? extractUdfPlainText(loaded.result) : null,
@@ -213,6 +222,37 @@ export default function App() {
     URL.revokeObjectURL(url);
   }
 
+  async function downloadDraftUdf() {
+    setGenerating(true);
+    setDraftMessage(null);
+    setDraftError(null);
+    try {
+      const draft = createDocument({ page: { orientation: draftOrientation } });
+      const lines = draftText.replace(/\r\n?/gu, "\n").split("\n");
+      for (const line of lines) {
+        addParagraph(draft, line, { alignment: draftAlignment });
+      }
+      const bytes = await writeUdf(draft);
+      const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+        type: "application/octet-stream"
+      });
+      const url = URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+      const safeName = draftName.trim().replace(/[\\/:*?"<>|]+/gu, "-").replace(/\.udf$/iu, "") || "yeni-belge";
+      link.href = url;
+      link.download = safeName + ".udf";
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setDraftMessage("Yeni UDF dosyası oluşturuldu ve indirilmeye hazırlandı. Açık belge değiştirilmedi.");
+    } catch (cause) {
+      setDraftError(cause instanceof Error ? cause.message : "Yeni UDF dosyası oluşturulamadı.");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   async function copyPlainText() {
     const value = plainText?.text;
     if (!value) return;
@@ -231,25 +271,83 @@ export default function App() {
           <span className="brand-mark">U</span>
           <span>UDF-JS</span>
         </a>
-        <span className="topbar-caption">UDF Reader · Plain Text Preview</span>
+        <span className="topbar-caption">UDF Reader · Basic Writer</span>
         <a className="home-link" href="../">Proje sayfası</a>
       </header>
 
       <section className="intro">
         <div>
           <p className="eyebrow">YEREL DOSYA İNCELEME</p>
-          <h1>UDF Belge Okuyucu</h1>
+          <h1>UDF Belge Aracı</h1>
           <p className="lead">
-            UDF dosyasını tarayıcıda açın. Paragraflar ve tablolar okunabilir düz metin olarak
-            sıralanır; kaynak XML ayrıca korunur ve incelenebilir.
+            UDF dosyalarını tarayıcıda inceleyin veya metinden yeni bir A4 UDF belgesi oluşturun.
+            Açılan dosyanın kaynak XML'i ve özgün arşiv baytları korunur.
           </p>
         </div>
-        <span className="status">Reader · Deneysel</span>
+        <span className="status">Reader + Writer · Deneysel</span>
       </section>
 
       <section className="notice" role="note">
-        <strong>Önemli:</strong> Dosya tarayıcıda işlenir, sunucuya yüklenmez. Bu sürüm metni çıkarır
-        ve özgün dosyayı aynen indirebilir; içerik düzenleyip UDF olarak yeniden yazmaz.
+        <strong>Önemli:</strong> Dosyalar tarayıcıda işlenir, sunucuya yüklenmez. Yeni belge oluşturma
+        aracı yalnızca A4 ve desteklenen metin biçimlerini yazar; açılmış bir UDF dosyasını henüz
+        düzenleyip yeniden kaydetmez.
+      </section>
+
+      <section className="panel new-document-panel" aria-label="Yeni UDF belgesi oluştur">
+        <div className="panel-heading">
+          <div>
+            <h2>Yeni UDF oluştur</h2>
+            <p>Her satır ayrı paragraf olur. Bu araç, açık bir UDF dosyasını değiştirmez.</p>
+          </div>
+          <span className="panel-tag">A4 · UDF 1.8</span>
+        </div>
+        <div className="draft-form">
+          <label className="draft-field">
+            <span>Dosya adı</span>
+            <input
+              type="text"
+              value={draftName}
+              onChange={(event) => setDraftName(event.currentTarget.value)}
+              maxLength={100}
+              spellCheck={false}
+            />
+          </label>
+          <label className="draft-field">
+            <span>Sayfa yönü</span>
+            <select value={draftOrientation} onChange={(event) => setDraftOrientation(event.currentTarget.value as "portrait" | "landscape")}>
+              <option value="portrait">Dikey A4</option>
+              <option value="landscape">Yatay A4</option>
+            </select>
+          </label>
+          <label className="draft-field">
+            <span>Paragraf hizası</span>
+            <select value={draftAlignment} onChange={(event) => setDraftAlignment(event.currentTarget.value as TextAlignment)}>
+              <option value="left">Sola hizalı</option>
+              <option value="center">Ortalanmış</option>
+              <option value="right">Sağa hizalı</option>
+              <option value="justify">İki yana yaslı</option>
+            </select>
+          </label>
+          <label className="draft-field draft-text-field">
+            <span>Belge metni</span>
+            <textarea
+              className="draft-textarea"
+              value={draftText}
+              onChange={(event) => setDraftText(event.currentTarget.value)}
+              rows={8}
+              spellCheck
+              placeholder="Belge metnini buraya yazın. Her satır yeni paragraf olur."
+            />
+          </label>
+        </div>
+        <div className="draft-actions">
+          <button type="button" className="download-button" onClick={downloadDraftUdf} disabled={generating}>
+            {generating ? "UDF oluşturuluyor…" : "Yeni UDF oluştur ve indir"}
+          </button>
+          <span className="draft-hint">Çıktı: yeni-belge.udf · mevcut dosyadan bağımsız</span>
+        </div>
+        {draftMessage && <p className="draft-message" role="status">{draftMessage}</p>}
+        {draftError && <p className="draft-error" role="alert">{draftError}</p>}
       </section>
 
       <section className="reader-toolbar" aria-label="Dosya işlemleri">
