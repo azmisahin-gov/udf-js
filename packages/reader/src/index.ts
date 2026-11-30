@@ -155,7 +155,7 @@ function inlineText(
 ): string {
   if (element.name === "image") return imagePlaceholder;
 
-  if (element.name === "content" || element.name === "space") {
+  if (element.name === "content" || element.name === "space" || element.name === "tab") {
     const range = rangeFromPool(element, pool, warnings);
     if (range !== undefined) return range;
     const directText = getXmlText(element);
