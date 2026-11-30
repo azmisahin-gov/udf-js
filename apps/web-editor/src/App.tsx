@@ -1,10 +1,15 @@
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useMemo, useState, type ChangeEvent, type CSSProperties, type ReactNode } from "react";
 import {
   analyzeOfficialLetter,
+  extractUdfPagePreview,
   extractUdfPlainText,
   readUdf,
   writeOriginalUdf,
   type OfficialLetterAnalysis,
+  type UdfPagePreview,
+  type UdfPreviewBlock,
+  type UdfPreviewInline,
+  type UdfPreviewTextRun,
   type UdfPlainTextResult,
   type UdfReadResult
 } from "@udf-js/reader";
@@ -12,6 +17,84 @@ import {
 interface LoadedDocument {
   name: string;
   result: UdfReadResult;
+}
+
+
+function renderPreviewInline(run: UdfPreviewInline, key: string): ReactNode {
+  if (run.type === "image") {
+    return (
+      <figure className="udf-preview-image" key={key}>
+        {run.dataUrl ? (
+          <img src={run.dataUrl} alt={run.alt} loading="lazy" />
+        ) : (
+          <span>{run.alt}</span>
+        )}
+      </figure>
+    );
+  }
+
+  const style: CSSProperties = {};
+  if (run.marks.fontFamily) style.fontFamily = run.marks.fontFamily;
+  if (run.marks.fontSizePt) style.fontSize = \`\${run.marks.fontSizePt}pt\`;
+  if (run.marks.foreground) style.color = run.marks.foreground;
+  if (run.marks.background) style.backgroundColor = run.marks.background;
+
+  let node: ReactNode = run.text;
+  if (run.marks.subscript) node = <sub>{node}</sub>;
+  if (run.marks.superscript) node = <sup>{node}</sup>;
+  if (run.marks.strikethrough) node = <s>{node}</s>;
+  if (run.marks.underline) node = <u>{node}</u>;
+  if (run.marks.italic) node = <em>{node}</em>;
+  if (run.marks.bold) node = <strong>{node}</strong>;
+
+  return <span key={key} style={style}>{node}</span>;
+}
+
+function renderPreviewBlocks(blocks: UdfPreviewBlock[], prefix: string): ReactNode {
+  return blocks.map((block, index) => {
+    const key = \`\${prefix}-\${block.type}-\${index}\`;
+    switch (block.type) {
+      case "paragraph":
+        return (
+          <p
+            className="udf-preview-paragraph"
+            data-alignment-code={block.alignmentCode}
+            key={key}
+          >
+            {block.listMarker && <span className="udf-preview-list-marker">{block.listMarker}</span>}
+            {block.runs.map((run, runIndex) => renderPreviewInline(run, \`\${key}-run-\${runIndex}\`))}
+          </p>
+        );
+      case "table":
+        return (
+          <table className="udf-preview-table" key={key}>
+            <tbody>
+              {block.rows.map((row, rowIndex) => (
+                <tr key={\`\${key}-row-\${rowIndex}\`}>
+                  {row.cells.map((cell, cellIndex) => (
+                    <td key={\`\${key}-cell-\${cellIndex}\`}>
+                      {renderPreviewBlocks(cell.blocks, \`\${key}-cell-\${cellIndex}\`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        );
+      case "image":
+        return (
+          <figure className="udf-preview-image udf-preview-image-block" key={key}>
+            {block.dataUrl ? (
+              <img src={block.dataUrl} alt={block.alt} loading="lazy" />
+            ) : (
+              <span>{block.alt}</span>
+            )}
+          </figure>
+        );
+      case "pageBreak":
+        return <div className="udf-preview-inner-page-break" key={key}>Sayfa sonu</div>;
+    }
+  });
 }
 
 export default function App() {
@@ -27,6 +110,10 @@ export default function App() {
   const letterAnalysis: OfficialLetterAnalysis | null = useMemo(
     () => plainText ? analyzeOfficialLetter(plainText.text) : null,
     [plainText]
+  );
+  const pagePreview: UdfPagePreview | null = useMemo(
+    () => loaded ? extractUdfPagePreview(loaded.result) : null,
+    [loaded]
   );
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -184,6 +271,60 @@ export default function App() {
               <ul className="letter-analysis-warnings">
                 {letterAnalysis.warnings.map((warning) => <li key={warning}>{warning}</li>)}
               </ul>
+            </section>
+          )}
+
+          {pagePreview && (
+            <section className="panel page-preview-panel" aria-label="Belge sayfa önizlemesi">
+              <div className="panel-heading">
+                <div>
+                  <h2>Sayfa görünümü</h2>
+                  <p>Kaynak XML’de bulunan paragraf, biçim, tablo, görsel ve sayfa sonu yapısından oluşturulur.</p>
+                </div>
+                <span className="panel-tag">YAKLAŞIK ÖNİZLEME</span>
+              </div>
+              <div className="page-preview-note">
+                Sayfa boyutu, kenar boşluğu, hizalama kodları ve bazı yazı ölçülerinin UDF birimleri henüz
+                doğrulanmadı. Kağıt alanı ve yazı ölçüleri bu nedenle yaklaşık gösterilir; bu görünüm resmî
+                çıktı veya UYAP Editör eşdeğeri değildir.
+              </div>
+              <div className="page-preview-viewport">
+                {pagePreview.pages.map((page, index) => (
+                  <article className="udf-page" key={\`page-\${index}\`} aria-label={\`Önizleme sayfası \${index + 1}\`}>
+                    {pagePreview.header.length > 0 && (
+                      <header className="udf-page-header">
+                        {renderPreviewBlocks(pagePreview.header, \`page-\${index}-header\`)}
+                      </header>
+                    )}
+                    <main className="udf-page-body">
+                      {page.blocks.length > 0
+                        ? renderPreviewBlocks(page.blocks, \`page-\${index}-body\`)
+                        : <p className="udf-page-empty">Bu sayfada görüntülenecek içerik bulunmuyor.</p>}
+                    </main>
+                    {pagePreview.footer.length > 0 && (
+                      <footer className="udf-page-footer">
+                        {renderPreviewBlocks(pagePreview.footer, \`page-\${index}-footer\`)}
+                      </footer>
+                    )}
+                    <span className="udf-preview-page-index">Önizleme {index + 1}</span>
+                  </article>
+                ))}
+              </div>
+              {pagePreview.warnings.map((warning) => (
+                <p className="page-preview-warning" role="status" key={warning}>{warning}</p>
+              ))}
+              <details className="page-format-details">
+                <summary>Kaynak sayfa ayarları (ham değerler)</summary>
+                {Object.keys(pagePreview.pageFormat).length > 0 ? (
+                  <dl>
+                    {Object.entries(pagePreview.pageFormat).map(([key, value]) => (
+                      <div key={key}><dt>{key}</dt><dd>{value}</dd></div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p>Sayfa ayarı bulunamadı.</p>
+                )}
+              </details>
             </section>
           )}
 
