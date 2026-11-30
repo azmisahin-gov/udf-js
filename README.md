@@ -10,9 +10,9 @@ A TypeScript toolkit for inspecting, reading, and experimentally creating UDF do
 - Extract readable plain text in document order, with paragraph breaks, table-cell separators, and separate header/footer sections.
 - Group likely Turkish official-letter fields (such as number, subject, recipient, reference, signature, attachments, and distribution) with explicit heuristic confidence and a plain-text fallback.
 - Build an approximate, source-aware page preview with page breaks, headers/footers, resolver-selected base styles, recursive tables, common lists, ARGB colors, and PNG/JPEG/GIF image previews.
-- Map page headers/footers, paragraph spacing, richer character marks, table widths/heights, cell fills, borders and vertical alignment into the expanded core model.
+- Map page headers/footers and their raw attributes, paragraph spacing, literal tab runs and raw TabSet values, richer character marks, table widths/heights, cell fills, per-edge borders and vertical alignment into the expanded core model.
 - Convert a supported subset of source UDF structures into the normalized core model through a guarded adapter that reports every detected omission and requires explicit lossy-conversion approval.
-- Create new UDF 1.8 ZIP files from the normalized core model, with A4 page settings, headers/footers, paragraph spacing and rich text marks, recursive tables with cell formatting and spans, page breaks, and PNG/JPEG/GIF assets. Unsupported page sizes and unknown XML extensions are rejected by default.
+- Create new UDF 1.8 ZIP files from the normalized core model, with A4 page settings, raw page-section/page-number attributes, TabSet and literal tab nodes, paragraph spacing and rich text marks, recursive tables with cell formatting and spans, page breaks, and PNG/JPEG/GIF assets. Heterogeneous per-edge border styles are rejected when they cannot be represented without loss. Unsupported page sizes and unknown XML extensions are rejected by default.
 - Create a basic A4 UDF directly in the browser from plain text, with selectable page orientation and paragraph alignment.
 - Preflight ZIP central-directory metadata, archive entry count, declared expansion size, duplicate paths, encryption flags, compression methods, and unsafe paths before extraction.
 - Parse `content.xml` without resolving DTDs, external resources, or custom entities.
@@ -28,7 +28,7 @@ A TypeScript toolkit for inspecting, reading, and experimentally creating UDF do
 - `packages/reader` — source-preserving UDF reader, approximate preview, and guarded conversion into the normalized model.
 - `packages/writer` — experimental UDF 1.8 XML/ZIP serializer for supported normalized structures.
 - `packages/validator` — normalized document model validation.
-- `packages/renderer` — HTML rendering for normalized body, header/footer sections, text marks and supported table formatting.
+- `packages/renderer` — HTML rendering for normalized body, header/footer sections, page-number placeholders, tab runs, text marks and per-edge table formatting.
 - `apps/web-editor` — browser-based UDF file inspector.
 - `docs/format-spec` — observed format structures, sample inventory, and official reference sources.
 
