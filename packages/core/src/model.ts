@@ -1,4 +1,6 @@
 export type TextAlignment = "left" | "center" | "right" | "justify";
+export type TableVerticalAlignment = "top" | "middle" | "bottom";
+export type TableBorderStyle = "none" | "solid" | "dotted" | "dashed" | "double";
 
 export interface PageMargins {
   top: number;
@@ -14,15 +16,23 @@ export interface PageSettings {
   unit: "pt";
   orientation: "portrait" | "landscape";
   margins: PageMargins;
+  /** Observed UDF pageFormat headerFOffset, interpreted as points for serialization. */
+  headerOffset?: number;
+  /** Observed UDF pageFormat footerFOffset, interpreted as points for serialization. */
+  footerOffset?: number;
 }
 
 export interface TextMarks {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strikethrough?: boolean;
+  subscript?: boolean;
+  superscript?: boolean;
   fontFamily?: string;
   fontSize?: number;
   color?: string;
+  background?: string;
 }
 
 export interface TextRun {
@@ -35,19 +45,44 @@ export interface ParagraphBlock {
   type: "paragraph";
   runs: TextRun[];
   alignment?: TextAlignment;
+  leftIndent?: number;
+  rightIndent?: number;
+  firstLineIndent?: number;
+  lineSpacing?: number;
+  spaceBefore?: number;
+  spaceAfter?: number;
 }
 
 export interface PageBreakBlock { type: "pageBreak"; }
+
+export interface TableBorder {
+  width: number;
+  style: TableBorderStyle;
+  color?: string;
+  /** Bit-mask order used by observed UDF borderSpec: top=1, right=2, bottom=4, left=8. */
+  edges?: Array<"top" | "right" | "bottom" | "left">;
+}
 
 export interface TableCell {
   blocks: DocumentBlock[];
   colSpan?: number;
   rowSpan?: number;
+  verticalAlign?: TableVerticalAlignment;
+  backgroundColor?: string;
+  border?: TableBorder;
+}
+
+export interface TableRow {
+  cells: TableCell[];
+  height?: number;
 }
 
 export interface TableBlock {
   type: "table";
-  rows: Array<{ cells: TableCell[] }>;
+  rows: TableRow[];
+  name?: string;
+  columnWidths?: number[];
+  border?: TableBorder;
 }
 
 export interface ImageBlock {
@@ -67,7 +102,11 @@ export interface StyleDefinition {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strikethrough?: boolean;
+  subscript?: boolean;
+  superscript?: boolean;
   color?: string;
+  background?: string;
 }
 
 export interface DocumentAsset {
@@ -87,6 +126,9 @@ export interface UdfDocument {
   formatId: string;
   page: PageSettings;
   blocks: DocumentBlock[];
+  /** Page-level content is modeled separately from the main body. */
+  header: DocumentBlock[];
+  footer: DocumentBlock[];
   styles: StyleDefinition[];
   assets: DocumentAsset[];
   extensions: PreservedXmlExtension[];
