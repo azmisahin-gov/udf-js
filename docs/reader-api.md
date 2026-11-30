@@ -33,11 +33,11 @@ Options:
 - `tableCellSeparator: " | "` changes the cell separator.
 - `imagePlaceholder: "[Görsel]"` changes the placeholder for image objects.
 
-The extractor reports invalid or out-of-range offsets instead of throwing. It currently indexes the text pool using JavaScript string offsets (UTF-16 code units); supplementary Unicode offset behavior remains a compatibility question and produces a warning when such characters occur.
+The extractor reports invalid or out-of-range offsets instead of throwing. By default, `startOffset` and `length` use Unicode code-point indexing (`Array.from(text)` semantics), matching independent UDF parser/writer implementations. Pass `offsetUnit: "utf16"` only as an explicit compatibility override for files that require JavaScript UTF-16 code-unit indexing. The override emits a warning when supplementary characters are present.
 
 ## Approximate page preview
 
-`extractUdfPagePreview(result)` creates a structured preview model from observed `content.xml` nodes. It preserves the sequence of paragraphs, nested tables, text ranges, supported character marks, embedded PNG image payloads, page breaks, and separately stored header/footer elements.
+`extractUdfPagePreview(result)` creates a structured preview model from observed `content.xml` nodes. It preserves the sequence of paragraphs, nested tables, text ranges, supported character marks, embedded PNG/JPEG/GIF images, page breaks, and separately stored header/footer elements. It resolves a matching `<style name="...">` when the `elements` resolver names that style.
 
 ```ts
 import { extractUdfPagePreview, readUdf } from "@udf-js/reader";
@@ -50,9 +50,9 @@ console.log(preview.pageFormat); // raw source attributes; no unit conversion
 console.log(preview.warnings);
 ```
 
-Character marks are applied only when their values pass conservative checks. Numeric font sizes are shown as point-based approximations in the browser preview. Embedded images are displayed only when their payload has the expected PNG signature and remains within the preview limit; other payloads stay intact in the original archive and appear as placeholders.
+Character marks are applied only when their values pass conservative checks. Numeric font sizes, image dimensions, margins, row heights, and table column spans are interpreted as point-like preview values. The common alignment codes (`0=left`, `1=center`, `2=right`, `3=justify`), A4 page identifier (`mediaSizeName="1"`), and orientation (`0=landscape`, `1=portrait`) are mapped for display. Signed/unsigned ARGB integer colors are converted to CSS colors. List markers include the common bullet and number-type names. Embedded images are displayed only when their PNG/JPEG/GIF signature is recognized and their payload is within the preview limit; other payloads stay intact in the original archive and appear as placeholders.
 
-The page-format attributes, paragraph alignment codes, indentation, line spacing, and table span/border behavior are preserved or reported, not mapped to final geometry. The browser uses an A4-shaped paper canvas as a visual fallback. This is not exact pagination, an official print layout, or UYAP Editor equivalence. It must not be used to certify a legal filing or its presentation.
+Only A4 has a page-size mapping in this version. Unknown page sizes fall back to an A4-shaped canvas with a warning. The preview does not implement full pagination, exact tab stops, all page-number fields, every border/merge combination, or all UYAP-specific style resolution. The mappings above are cross-checked against independent community implementations, not an official UYAP schema. This is not exact pagination, an official print layout, or UYAP Editor equivalence. It must not be used to certify a legal filing or its presentation.
 
 ## Heuristic official-letter analysis
 
