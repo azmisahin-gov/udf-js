@@ -50,7 +50,7 @@ describe("validateDocumentModel", () => {
       rows: [{
         cells: [{
           blocks: [],
-          borders: { top: { width: 30, style: "unknown" as "solid", color: "#000000" } }
+          borders: { top: { width: 30, style: "unknown" as unknown as "solid", color: "#000000" } }
         }]
       }]
     });
