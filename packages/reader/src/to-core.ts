@@ -203,7 +203,12 @@ function mapParagraph(
         ...(paragraph.firstLineIndentPt !== undefined ? { firstLineIndent: paragraph.firstLineIndentPt } : {}),
         ...(paragraph.lineSpacing !== undefined ? { lineSpacing: paragraph.lineSpacing } : {}),
         ...(paragraph.spaceBeforePt !== undefined ? { spaceBefore: paragraph.spaceBeforePt } : {}),
-        ...(paragraph.spaceAfterPt !== undefined ? { spaceAfter: paragraph.spaceAfterPt } : {})
+        ...(paragraph.spaceAfterPt !== undefined ? { spaceAfter: paragraph.spaceAfterPt } : {}),
+        ...(paragraph.tabStops?.length ? { tabStops: paragraph.tabStops.map((stop) => ({
+          position: stop.positionPt,
+          alignmentCode: stop.alignmentCode,
+          leaderCode: stop.leaderCode
+        })) } : {})
       });
       textRuns = [];
     }
@@ -218,6 +223,22 @@ function mapParagraph(
         text: run.text,
         ...(marks ? { marks } : {})
       });
+      return;
+    }
+
+    if (run.type === "tab") {
+      if (run.text === "\\t") {
+        flushText();
+        output.push({ type: "paragraph", runs: [{ type: "tab", text: "\\t" }] });
+      } else {
+        issues.push({
+          code: "TAB_CHARACTER_UNEXPECTED",
+          severity: "warning",
+          path: runPath,
+          message: "Sekme düğümü tek bir sekme karakterine karşılık gelmiyor; içeriği metin olarak korunuyor."
+        });
+        textRuns.push({ type: "text", text: run.text });
+      }
       return;
     }
 
@@ -239,7 +260,12 @@ function mapParagraph(
       ...(paragraph.firstLineIndentPt !== undefined ? { firstLineIndent: paragraph.firstLineIndentPt } : {}),
       ...(paragraph.lineSpacing !== undefined ? { lineSpacing: paragraph.lineSpacing } : {}),
       ...(paragraph.spaceBeforePt !== undefined ? { spaceBefore: paragraph.spaceBeforePt } : {}),
-      ...(paragraph.spaceAfterPt !== undefined ? { spaceAfter: paragraph.spaceAfterPt } : {})
+      ...(paragraph.spaceAfterPt !== undefined ? { spaceAfter: paragraph.spaceAfterPt } : {}),
+      ...(paragraph.tabStops?.length ? { tabStops: paragraph.tabStops.map((stop) => ({
+        position: stop.positionPt,
+        alignmentCode: stop.alignmentCode,
+        leaderCode: stop.leaderCode
+      })) } : {})
     });
   }
 
@@ -264,49 +290,29 @@ function mapParagraph(
   return output;
 }
 
-function borderFromCss(
-  values: Array<string | undefined>,
+function borderFromCssEdge(
+  value: string | undefined,
   issues: UdfConversionIssue[],
   path: string
-): import("@udf-js/core").TableBorder | undefined {
-  const defined = values
-    .map((value, index) => ({ value, edge: (["top", "right", "bottom", "left"] as const)[index] }))
-    .filter((entry): entry is { value: string; edge: "top" | "right" | "bottom" | "left" } => Boolean(entry.value));
-  if (!defined.length) return undefined;
-
-  const parsed = defined.map(({ value, edge }) => {
-    const match = /^([0-9]+(?:\.[0-9]+)?)pt (none|solid|dotted|dashed|double) (.+)$/u.exec(value);
-    return match ? { edge, width: Number(match[1]), style: match[2] as import("@udf-js/core").TableBorderStyle, color: match[3] } : undefined;
-  });
-  if (parsed.some((item) => !item)) {
+): Omit<import("@udf-js/core").TableBorder, "edges"> | undefined {
+  if (!value) return undefined;
+  const match = /^([0-9]+(?:\\.[0-9]+)?)pt (none|solid|dotted|dashed|double) (.+)$/u.exec(value);
+  if (!match) {
     issues.push({
       code: "TABLE_BORDER_PARSE_FAILED",
       severity: "warning",
       path,
-      message: "Tablo kenarlığı biçimi çözümlenemedi; kaynak XML'de korunuyor."
+      message: "Hücre kenarlığı biçimi çözümlenemedi; kaynak XML'de korunuyor."
     });
     return undefined;
   }
-
-  const first = parsed[0]!;
-  const same = parsed.every((item) => item!.width === first!.width &&
-    item!.style === first!.style && item!.color === first!.color);
-  if (!same) {
-    issues.push({
-      code: "TABLE_BORDER_VARIANTS_NOT_SUPPORTED",
-      severity: "warning",
-      path,
-      message: "Hücre kenarlarında farklı çizgi biçimleri var; çekirdek model tek tip kenarlık saklayabiliyor."
-    });
-  }
-
   return {
-    width: first!.width,
-    style: first!.style,
-    color: first!.color,
-    edges: defined.map((entry) => entry.edge)
+    width: Number(match[1]),
+    style: match[2] as import("@udf-js/core").TableBorderStyle,
+    color: match[3]
   };
 }
+
 
 function mapTable(
   table: UdfPreviewTable,
@@ -323,18 +329,20 @@ function mapTable(
       ...(row.heightPt !== undefined ? { height: row.heightPt } : {}),
       cells: row.cells.map((cell, cellIndex) => {
         const cellPath = path + ".rows[" + rowIndex + "].cells[" + cellIndex + "]";
-        const border = borderFromCss(
-          [cell.borderTop, cell.borderRight, cell.borderBottom, cell.borderLeft],
-          issues,
-          cellPath + ".border"
-        );
+        const borders = {
+          top: borderFromCssEdge(cell.borderTop, issues, cellPath + ".borders.top"),
+          right: borderFromCssEdge(cell.borderRight, issues, cellPath + ".borders.right"),
+          bottom: borderFromCssEdge(cell.borderBottom, issues, cellPath + ".borders.bottom"),
+          left: borderFromCssEdge(cell.borderLeft, issues, cellPath + ".borders.left")
+        };
+        const definedBorders = Object.fromEntries(Object.entries(borders).filter(([, value]) => value !== undefined));
         return {
           blocks: mapBlocks(cell.blocks, cellPath + ".blocks"),
           ...(cell.colSpan !== undefined ? { colSpan: cell.colSpan } : {}),
           ...(cell.rowSpan !== undefined ? { rowSpan: cell.rowSpan } : {}),
           ...(cell.verticalAlign ? { verticalAlign: cell.verticalAlign } : {}),
           ...(cell.backgroundColor ? { backgroundColor: cell.backgroundColor } : {}),
-          ...(border ? { border } : {})
+          ...(Object.keys(definedBorders).length ? { borders: definedBorders } : {})
         };
       })
     }))
@@ -393,10 +401,15 @@ const MODELED_ATTRIBUTES: Record<string, ReadonlySet<string>> = {
     "mediaSizeName", "paperOrientation", "topMargin", "rightMargin", "bottomMargin", "leftMargin", "headerFOffset", "footerFOffset"
   ]),
   elements: new Set(["resolver"]),
-  header: new Set(),
-  footer: new Set(),
+  header: new Set([    "startPage", "stopPage", "pageNumber-spec", "pageNumber-color", "pageNumber-fontFace", "pageNumber-fontSize",
+    "pageNumber-fontBold", "pageNumber-fontItalic", "pageNumber-foreStr", "pageNumber-afterStr", "pageNumber-pageStartNumStr",
+    "color-boundary", "background", "foreground"]),
+  footer: new Set([    "startPage", "stopPage", "pageNumber-spec", "pageNumber-color", "pageNumber-fontFace", "pageNumber-fontSize",
+    "pageNumber-fontBold", "pageNumber-fontItalic", "pageNumber-foreStr", "pageNumber-afterStr", "pageNumber-pageStartNumStr",
+    "color-boundary", "background", "foreground"]),
   paragraph: new Set([
-    "Alignment", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "family", "size", "foreground", "background", "LeftIndent", "RightIndent", "FirstLineIndent", "LineSpacing", "SpaceAbove", "SpaceBelow"
+    "Alignment", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "family", "size", "foreground", "background",
+    "LeftIndent", "RightIndent", "FirstLineIndent", "LineSpacing", "SpaceAbove", "SpaceBelow", "SpaceBefore", "SpaceAfter", "TabSet"
   ]),
   content: new Set([
     "startOffset", "length", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "family", "size", "foreground", "background"
@@ -463,14 +476,7 @@ function auditElement(
     });
   }
 
-  if ((element.name === "header" || element.name === "footer") && element.attributes["pageNumber-spec"]) {
-    addIssue(issues, seen, {
-      code: "DYNAMIC_PAGE_NUMBER_NOT_SUPPORTED",
-      severity: "warning",
-      path,
-      message: "Dinamik sayfa numarası alanı korunuyor ancak çekirdek modelde henüz hesaplanabilir bir alan değil."
-    });
-  }
+
 
   const children = element.children;
   children.forEach((child, index) => {
@@ -645,8 +651,28 @@ export function convertUdfToDocument(
   const styles = collectStyles(source, preview.defaultMarks, issues, seen);
 
   const assets: DocumentAsset[] = [];
+  const headerElements = elements ? getXmlChildren(elements, "header") : [];
+  const footerElements = elements ? getXmlChildren(elements, "footer") : [];
+  if (headerElements.length > 1) {
+    addIssue(issues, seen, {
+      code: "MULTIPLE_HEADER_SECTIONS",
+      severity: "warning",
+      path: "/template/elements/header",
+      message: "Birden fazla üstbilgi bölümü tek bir model alanına birleştiriliyor; sayfa koşulları ayrı ayrı korunamıyor."
+    });
+  }
+  if (footerElements.length > 1) {
+    addIssue(issues, seen, {
+      code: "MULTIPLE_FOOTER_SECTIONS",
+      severity: "warning",
+      path: "/template/elements/footer",
+      message: "Birden fazla altbilgi bölümü tek bir model alanına birleştiriliyor; sayfa koşulları ayrı ayrı korunamıyor."
+    });
+  }
   const header = mapBlocks(preview.header, assets, issues, "/template/elements/header");
   const footer = mapBlocks(preview.footer, assets, issues, "/template/elements/footer");
+  const headerAttributes = { ...(headerElements[0]?.attributes ?? {}) };
+  const footerAttributes = { ...(footerElements[0]?.attributes ?? {}) };
   const blocks: DocumentBlock[] = [];
   preview.pages.forEach((page, pageIndex) => {
     blocks.push(...mapBlocks(page.blocks, assets, issues, "/template/elements/pages[" + pageIndex + "]"));
@@ -669,7 +695,9 @@ export function convertUdfToDocument(
     },
     blocks,
     header,
+    headerAttributes,
     footer,
+    footerAttributes,
     styles,
     assets,
     extensions: []
