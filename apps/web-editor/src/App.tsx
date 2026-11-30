@@ -15,7 +15,9 @@ import {
   type UdfReadResult,
   type UdfTextPoolEdit,
   inspectUdfSourcePreservation,
-  writeUdfTextPoolEdits
+  writeUdfTextPoolEdits,
+  insertUdfParagraph,
+  removeUdfParagraph
 } from "@udf-js/reader";
 
 interface LoadedDocument {
@@ -243,6 +245,11 @@ export default function App() {
   const [sourcePatchSaving, setSourcePatchSaving] = useState(false);
   const [sourcePatchMessage, setSourcePatchMessage] = useState<string | null>(null);
   const [sourcePatchError, setSourcePatchError] = useState<string | null>(null);
+  const [newParagraphText, setNewParagraphText] = useState("");
+  const [paragraphToRemove, setParagraphToRemove] = useState("0");
+  const [structureMessage, setStructureMessage] = useState<string | null>(null);
+  const [structureError, setStructureError] = useState<string | null>(null);
+  const [structureSaving, setStructureSaving] = useState(false);
   const [draftName, setDraftName] = useState("yeni-belge");
   const [draftText, setDraftText] = useState("T.C.\n\nBelge metni buraya yazılır.");
   const [draftOrientation, setDraftOrientation] = useState<"portrait" | "landscape">("portrait");
@@ -281,6 +288,10 @@ export default function App() {
     setSourceTextDraft("");
     setSourcePatchMessage(null);
     setSourcePatchError(null);
+    setNewParagraphText("");
+    setParagraphToRemove("0");
+    setStructureMessage(null);
+    setStructureError(null);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const result = readUdf(bytes);
@@ -311,6 +322,55 @@ export default function App() {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+  }
+
+  function downloadStructuredSource(bytes: Uint8Array, suffix: string) {
+    if (!loaded) return;
+    const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+      type: "application/octet-stream"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = window.document.createElement("a");
+    const safeName = loaded.name.replace(/\\.udf$/iu, "").replace(/[\\\\/:*?"<>|]+/gu, "-") || "belge";
+    link.href = url;
+    link.download = safeName + suffix + ".udf";
+    window.document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function addSourceParagraph() {
+    if (!loaded) return;
+    setStructureSaving(true);
+    setStructureMessage(null);
+    setStructureError(null);
+    try {
+      const bytes = insertUdfParagraph(loaded.result, newParagraphText);
+      downloadStructuredSource(bytes, "-paragraf-eklendi");
+      setStructureMessage("Yeni gövde paragrafı kaynak XML korunarak eklendi. Sonraki yapısal işlem için indirilen dosyayı yeniden açın.");
+    } catch (cause) {
+      setStructureError(cause instanceof Error ? cause.message : "Paragraf eklenemedi.");
+    } finally {
+      setStructureSaving(false);
+    }
+  }
+
+  function removeSourceParagraph() {
+    if (!loaded) return;
+    setStructureSaving(true);
+    setStructureMessage(null);
+    setStructureError(null);
+    try {
+      const index = Number(paragraphToRemove);
+      const bytes = removeUdfParagraph(loaded.result, index);
+      downloadStructuredSource(bytes, "-paragraf-silindi");
+      setStructureMessage("Seçili doğrudan gövde paragrafı ve ona ait metin aralığı kaldırıldı. Sonraki işlem için indirilen dosyayı yeniden açın.");
+    } catch (cause) {
+      setStructureError(cause instanceof Error ? cause.message : "Paragraf silinemedi.");
+    } finally {
+      setStructureSaving(false);
+    }
   }
 
   function downloadSourcePatchedUdf() {
@@ -564,6 +624,76 @@ export default function App() {
               </p>
             </section>
           )}
+          <section className="panel source-structure-panel" aria-label="Gövde paragrafı işlemleri">
+            <div className="panel-heading">
+              <div>
+                <h2>Gövde paragrafı işlemleri</h2>
+                <p>Yalnızca <code>&lt;elements&gt;</code> altındaki doğrudan paragraf düğümleri hedeflenir; tablolar, üstbilgi ve altbilgi değiştirilmez.</p>
+              </div>
+              <span className="panel-tag">KAYNAK YAMASI</span>
+            </div>
+            <div className="draft-form source-structure-form">
+              <label className="draft-field">
+                <span>Yeni paragraf metni</span>
+                <input
+                  type="text"
+                  value={newParagraphText}
+                  onChange={(event) => {
+                    setNewParagraphText(event.currentTarget.value);
+                    setStructureMessage(null);
+                    setStructureError(null);
+                  }}
+                  maxLength={5000}
+                  placeholder="Yeni paragraf"
+                />
+              </label>
+              <div className="draft-field source-structure-action">
+                <span>Gövde sonuna ekle</span>
+                <button
+                  type="button"
+                  className="download-button"
+                  onClick={addSourceParagraph}
+                  disabled={!newParagraphText.trim() || structureSaving || !sourceInventory?.canPatchTextPoolSafely}
+                >
+                  {structureSaving ? "İşleniyor…" : "Paragraf ekle ve indir"}
+                </button>
+              </div>
+              <label className="draft-field">
+                <span>Silinecek paragraf · {directBodyParagraphCount} adet</span>
+                <select
+                  value={paragraphToRemove}
+                  onChange={(event) => {
+                    setParagraphToRemove(event.currentTarget.value);
+                    setStructureMessage(null);
+                    setStructureError(null);
+                  }}
+                  disabled={directBodyParagraphCount === 0 || structureSaving}
+                >
+                  {Array.from({ length: directBodyParagraphCount }, (_, index) => (
+                    <option key={index} value={String(index)}>
+                      Paragraf {index + 1}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="draft-field source-structure-action">
+                <span>Seçili paragrafı sil</span>
+                <button
+                  type="button"
+                  className="download-button"
+                  onClick={removeSourceParagraph}
+                  disabled={directBodyParagraphCount === 0 || structureSaving || !sourceInventory?.canPatchTextPoolSafely}
+                >
+                  Paragrafı sil ve indir
+                </button>
+              </div>
+            </div>
+            <p className="draft-hint" style={{ padding: "0 20px 14px" }}>
+              Paragraf silme; metin aralığı kesintisiz ve yalnızca o paragrafa ait olduğunda yapılır. Her işlem yeni bir UDF indirir; birden fazla işlem için indirilen dosyayı yeniden açın.
+            </p>
+            {structureMessage && <p className="draft-message" role="status">{structureMessage}</p>}
+            {structureError && <p className="draft-error" role="alert">{structureError}</p>}
+          </section>
           {loaded.result.warnings.map((warning) => (
             <section className="warning-banner" role="status" key={warning}>{warning}</section>
           ))}
