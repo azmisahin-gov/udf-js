@@ -441,8 +441,10 @@ function parseTableCell(
   listState: UdfListState
 ): UdfPreviewTableCell {
   const attributes = { ...inheritedAttributes, ...cell.attributes };
-  const colSpan = finiteAttribute(attributes, ["colspan"], 1, 100);
-  const rowSpan = finiteAttribute(attributes, ["rowspan"], 1, 100);
+  const rawColSpan = finiteAttribute(attributes, ["colspan"], 1, 100);
+  const rawRowSpan = finiteAttribute(attributes, ["rowspan"], 1, 100);
+  const colSpan = rawColSpan === undefined ? undefined : Math.trunc(rawColSpan);
+  const rowSpan = rawRowSpan === undefined ? undefined : Math.trunc(rawRowSpan);
   const alignValue = attributes.align?.toLowerCase();
   const verticalAlign =
     alignValue === "vcenter" ? "middle" :
@@ -500,8 +502,12 @@ function parseTable(
     .map((part) => Number(part.trim()))
     .filter((value) => Number.isFinite(value) && value > 0 && value <= 3000);
 
-  if (element.attributes.columnSpans && (!columnWidthsPt || columnWidthsPt.length === 0)) {
-    warnings.add("A table columnSpans value could not be interpreted; automatic column widths are used.");
+  if (
+    element.attributes.columnSpans &&
+    (!columnWidthsPt || columnWidthsPt.length === 0 ||
+      columnWidthsPt.length !== element.attributes.columnSpans.split(",").slice(0, 100).length)
+  ) {
+    warnings.add("A table columnSpans value could not be interpreted completely; automatic column widths are used for invalid columns.");
   }
 
   return {
@@ -652,12 +658,20 @@ export function extractUdfPagePreview(
   }
   const listState: UdfListState = { counters: new Map() };
 
-  const header = getXmlChildren(elements, "header").flatMap((element) =>
+  const headerElements = getXmlChildren(elements, "header");
+  const footerElements = getXmlChildren(elements, "footer");
+  const header = headerElements.flatMap((element) =>
     parseBlocks(element, pool, warnings, defaultMarks, listState)
   );
-  const footer = getXmlChildren(elements, "footer").flatMap((element) =>
+  const footer = footerElements.flatMap((element) =>
     parseBlocks(element, pool, warnings, defaultMarks, listState)
   );
+  if ([...headerElements, ...footerElements].some((element) => element.attributes["pageNumber-spec"])) {
+    warnings.add("Dynamic page-number fields are preserved in source XML but are not calculated in the visual preview.");
+  }
+  if (properties && getXmlChild(properties, "bgImage")) {
+    warnings.add("A page background image was found but is not drawn in the visual preview.");
+  }
 
   const pages: UdfPreviewPage[] = [{ blocks: [] }];
   for (const element of getXmlChildren(elements)) {
