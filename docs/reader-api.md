@@ -173,3 +173,29 @@ This patch path is intentionally strict. It currently requires exactly one direc
 The writer patches only the CDATA payload in the original `content.xml` source string. Comments, whitespace, unknown XML elements, attributes, and other source markup are not parsed and regenerated. All other ZIP entry payloads are carried forward unchanged as uncompressed bytes. The ZIP container itself is rebuilt, so compressed streams, entry timestamps, and container metadata are not byte-identical. An empty patch list returns the exact original archive bytes; use `writeOriginalUdf(source)` for exact no-edit export.
 
 This is not yet a general rich-text or structural editor. It does not insert or delete text, relocate ranges, rewrite paragraph/table structure, or guarantee patchability for every observed UDF layout. For those cases, keep the original source unchanged and do not route it through the normalized Writer.
+
+## Source-aware insertions, deletions, and offset rebasing
+
+The source patch API also supports variable-length edits through `writeUdfTextPoolEdits`. Each edit uses coordinates in the original text pool:
+
+```ts
+import { readUdf, writeUdfTextPoolEdits } from "@udf-js/reader";
+
+const source = readUdf(fileBytes);
+const edited = writeUdfTextPoolEdits(source, [
+  // Insert an exclamation mark at original code-point offset 5.
+  { startOffset: 5, deleteLength: 0, text: "!" },
+  // Delete two original code points at offset 12.
+  { startOffset: 12, deleteLength: 2, text: "" }
+]);
+```
+
+The Writer rebases every `startOffset`/`length` pair in `content.xml` and patches the numeric attribute values into their original XML start tags. It retains comments, unknown elements, attribute quoting/spacing, and other markup. `inspectUdfSourcePreservation(source).canReindexTextPoolSafely` reports whether the XML contains a single editable text-pool CDATA section and only valid, complete, in-range text references.
+
+A replacement must cover one or more complete referenced ranges, or be contained inside a range. Insertion is attached to a containing range, the following range at a boundary, or the preceding range when there is no following range. All downstream ranges are shifted by the length delta. Edits that cross a range boundary, remove only part of another referenced range, create unreferenced inserted text, or overlap/share an ambiguous insertion position are rejected. If any element has only one of `startOffset`/`length`, a non-numeric range, or a range outside the original pool, variable-length editing is disabled.
+
+All edit offsets refer to the original pool, not the progressively edited result. Offsets use Unicode code points by default. `{ offsetUnit: "utf16" }` remains available only for known files that use JavaScript UTF-16 code-unit offsets. Do not choose that option without validating the source file's offset convention.
+
+The web editor computes a character-level diff for modest text pools and a bounded prefix/suffix edit for larger pools. The source writer remains authoritative: it rejects edits that cannot be safely reconciled with the source ranges. Browser text areas normalize carriage returns, so files whose text pool contains CR characters are read-only in the web editor; callers can still use the API with a carefully constructed edit plan.
+
+This adds safe text-pool editing, not arbitrary structural XML editing. Adding/removing paragraphs, changing table rows/cells, moving images, or changing formatting nodes still requires dedicated source-node operations and is not supported by this API. The original `UdfReadResult` is never mutated. All other ZIP entry payloads are retained as uncompressed bytes, but the ZIP container is recompressed and its metadata is not preserved byte-for-byte.
