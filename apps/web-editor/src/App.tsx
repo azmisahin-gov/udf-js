@@ -275,6 +275,20 @@ export default function App() {
     [loaded]
   );
   const sourceTextPoolHasCarriageReturns = (loaded?.result.contentTextPool ?? "").includes("\r");
+  const directBodyParagraphCount = useMemo(() => {
+    const elements = loaded?.result.xml.root.children.find(
+      (node) => node.type === "element" && node.name === "elements"
+    );
+    return elements?.type === "element"
+      ? elements.children.filter((node) => node.type === "element" && node.name === "paragraph").length
+      : 0;
+  }, [loaded]);
+  const canStructureSource = Boolean(
+    sourceInventory?.canPatchTextPoolSafely &&
+    sourceInventory.reindexLimitations.every((limitation) =>
+      limitation.startsWith("No startOffset/length text references")
+    )
+  );
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -472,9 +486,9 @@ export default function App() {
       </section>
 
       <section className="notice" role="note">
-        <strong>Önemli:</strong> Dosyalar tarayıcıda işlenir, sunucuya yüklenmez. Metin
-        ekleme/silme desteklenir; ancak kaynak aralıklarını belirsiz biçimde kesen değişiklikler
-        reddedilir. Paragraf ve tablo XML yapısı bu sürümde değiştirilmez.
+        <strong>Önemli:</strong> Dosyalar tarayıcıda işlenir, sunucuya yüklenmez. Metin ekleme/silme
+        ile sınırlı doğrudan gövde paragrafı işlemleri desteklenir; tablo, üstbilgi ve altbilgi
+        yapısına müdahale edilmez. Belirsiz kaynak aralıkları işlemi durdurur.
       </section>
 
       <section className="panel new-document-panel" aria-label="Yeni UDF belgesi oluştur">
@@ -653,7 +667,7 @@ export default function App() {
                   type="button"
                   className="download-button"
                   onClick={addSourceParagraph}
-                  disabled={!newParagraphText.trim() || structureSaving || !sourceInventory?.canPatchTextPoolSafely}
+                  disabled={!newParagraphText.trim() || structureSaving || !canStructureSource}
                 >
                   {structureSaving ? "İşleniyor…" : "Paragraf ekle ve indir"}
                 </button>
@@ -682,7 +696,7 @@ export default function App() {
                   type="button"
                   className="download-button"
                   onClick={removeSourceParagraph}
-                  disabled={directBodyParagraphCount === 0 || structureSaving || !sourceInventory?.canPatchTextPoolSafely}
+                  disabled={directBodyParagraphCount === 0 || structureSaving || !canStructureSource}
                 >
                   Paragrafı sil ve indir
                 </button>
