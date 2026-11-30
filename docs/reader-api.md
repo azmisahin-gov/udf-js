@@ -1,6 +1,6 @@
 # UDF Reader API
 
-The Reader is a source-preserving parser for the ZIP/XML structure currently observed in the supplied UDF 1.8 corpus. It does not yet translate every UDF element into the normalized editor model.
+The Reader is a source-preserving parser for the ZIP/XML structure currently observed in the supplied UDF 1.8 corpus. A guarded adapter maps a limited supported subset into the normalized core model; it does not claim a lossless source-to-model conversion.
 
 ## Read a file
 
@@ -34,6 +34,34 @@ Options:
 - `imagePlaceholder: "[Görsel]"` changes the placeholder for image objects.
 
 The extractor reports invalid or out-of-range offsets instead of throwing. By default, `startOffset` and `length` use Unicode code-point indexing (`Array.from(text)` semantics), matching independent UDF parser/writer implementations. Pass `offsetUnit: "utf16"` only as an explicit compatibility override for files that require JavaScript UTF-16 code-unit indexing. The override emits a warning when supplementary characters are present.
+
+## Guarded conversion to the core model
+
+`convertUdfToDocument(result)` maps the supported subset of the source preview into `UdfDocument`: common A4 page geometry, paragraph alignment, basic text marks, page breaks, recursive table cell structure and spans, and embedded PNG/JPEG/GIF assets.
+
+The default call is deliberately conservative. If the converter detects a structure or property that the core model cannot represent, it returns an `issues` list and does not return `document`. Review the paths and messages, then explicitly opt in to a lossy normalized copy only when that is acceptable:
+
+```ts
+import { convertUdfToDocument, readUdf } from "@udf-js/reader";
+
+const source = readUdf(new Uint8Array(await file.arrayBuffer()));
+const conversion = convertUdfToDocument(source);
+
+if (!conversion.document) {
+  console.table(conversion.issues);
+  // Decide whether a normalized copy may intentionally omit these features.
+}
+
+const approved = convertUdfToDocument(source, { allowLossy: true });
+if (approved.document) {
+  // This model is a derivative, not a lossless representation of the source.
+  console.log(approved.document.blocks);
+}
+```
+
+`allowLossy: true` is an explicit acknowledgement, not a declaration that the conversion is safe for legal or operational use. Issues cover examples such as headers/footers, dynamic page fields, list markers, inline-image placement, table widths/borders/fills, unsupported text marks, unknown XML nodes/attributes, approximated page settings, and opaque archive entries outside `content.xml`. Blocking structural errors still prevent a model from being returned.
+
+The result always reports `lossless: false`. The original `UdfReadResult` remains unchanged and retains the exact source bytes. Use `writeOriginalUdf(source)` for exact no-edit preservation. Do not replace it with a Writer output unless the lossy issue list has been reviewed and the resulting file has been separately verified in the official editor.
 
 ## Approximate page preview
 
@@ -117,4 +145,4 @@ The reader parses `content.xml` only. A `documentproperties.xml` entry is retain
 
 The current evidence does not yet settle UDF text offset units, inclusive/exclusive range boundaries, all page-format units, or enum meanings. Therefore the Reader keeps the XML tree intact instead of mapping ambiguous fields into editable text runs or table layouts.
 
-The Writer package remains a contract only. Do not describe this release as capable of saving modified UDF documents or as fully compatible with all UYAP Editor versions.
+The Writer can serialize supported normalized A4 documents, but it cannot re-emit the original source tree or unknown archive entries. The guarded adapter is not a lossless editing bridge, and no claim is made that output will work in every UYAP Editor version.
