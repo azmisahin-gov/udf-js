@@ -9,6 +9,7 @@ A TypeScript toolkit for inspecting and reading UDF documents, with a browser-ba
 - Read ZIP-based UDF candidates and inspect their archive entries.
 - Extract readable plain text in document order, with paragraph breaks, table-cell separators, and separate header/footer sections.
 - Group likely Turkish official-letter fields (such as number, subject, recipient, reference, signature, attachments, and distribution) with explicit heuristic confidence and a plain-text fallback.
+- Build an approximate, source-aware page preview with page breaks, header/footer blocks, recursive tables, observed text marks, and verified PNG previews.
 - Preflight ZIP central-directory metadata, archive entry count, declared expansion size, duplicate paths, encryption flags, compression methods, and unsafe paths before extraction.
 - Parse `content.xml` without resolving DTDs, external resources, or custom entities.
 - Preserve the original XML source, node order, attributes, comments, CDATA, and unknown element trees.
@@ -63,7 +64,7 @@ const originalBytes = writeOriginalUdf(document);
 
 The supplied ten-file corpus demonstrates UDF 1.8 templates, shared text pools, offsets, paragraphs, tables, nested tables, images, headers/footers, page breaks, styles, and optional metadata. It does not establish every offset unit, enum meaning, measurement unit, or editor-version variant. The Reader therefore exposes a generic XML tree and original source instead of flattening structures into an incomplete editor model.
 
-The Writer does not yet generate modified UDF files. Exact no-edit preservation is supported; semantic write/round-trip compatibility is not.
+The Writer does not yet generate modified UDF files. Exact no-edit preservation is supported; semantic write/round-trip compatibility is not. The page preview uses a fallback A4-shaped canvas and provisional font-size interpretation; page geometry, alignment codes, indentation and table pagination are not yet validated against UYAP Editor.
 
 Never commit confidential, personal, or unredacted legal documents. Public fixtures must be synthetic or fully sanitized.
 
