@@ -317,3 +317,5 @@ export * from "./page-preview.js";
 export * from "./to-core.js";
 
 export type { UdfOffsetUnit } from "./text-pool.js";
+
+export * from "./source-patch.js";
