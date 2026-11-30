@@ -2,7 +2,7 @@ export type UdfOffsetUnit = "codePoint" | "utf16";
 
 export interface UdfTextPoolView {
   readonly length: number;
-  slice(start: number, end: number): string;
+  slice(start: number, end?: number): string;
 }
 
 /**
@@ -17,13 +17,13 @@ export function createUdfTextPoolView(
   if (offsetUnit === "utf16") {
     return {
       length: value.length,
-      slice: (start, end) => value.slice(start, end)
+      slice: (start, end = value.length) => value.slice(start, end)
     };
   }
 
   const codePoints = Array.from(value);
   return {
     length: codePoints.length,
-    slice: (start, end) => codePoints.slice(start, end).join("")
+    slice: (start, end = codePoints.length) => codePoints.slice(start, end).join("")
   };
 }
