@@ -128,7 +128,7 @@ textarea { display: block; width: 100%; min-height: 430px; resize: vertical; bor
 .udf-preview-paragraph { margin: 0 0 7pt; white-space: pre-wrap; overflow-wrap: anywhere; }
 .udf-preview-list-marker { display: inline; }
 .udf-preview-table { width: 100%; margin: 8pt 0; border-collapse: collapse; table-layout: auto; font: inherit; }
-.udf-preview-table td { min-width: 12mm; padding: 4pt 5pt; border: 1px solid #777; vertical-align: top; overflow-wrap: anywhere; }
+.udf-preview-table td { min-width: 12mm; padding: 4pt 5pt; border: 0; vertical-align: top; overflow-wrap: anywhere; }
 .udf-preview-table td p { margin: 0 0 4pt; }
 .udf-preview-table td p:last-child { margin-bottom: 0; }
 .udf-preview-image { display: inline-flex; max-width: 100%; margin: 5pt 0; padding: 5pt; border: 1px dashed #a9b4c2; color: #68778c; background: #f8fafc; font: 9pt/1.4 sans-serif; }
