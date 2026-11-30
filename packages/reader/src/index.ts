@@ -267,7 +267,8 @@ export function extractUdfPlainText(
     imagePlaceholder: options.imagePlaceholder ?? "[Görsel]"
   };
   const sections: string[] = [];
-  const headerFooterParts: string[] = [];
+  const headerParts: string[] = [];
+  const footerParts: string[] = [];
   const bodyParts: string[] = [];
 
   for (const child of getXmlChildren(elements)) {
@@ -276,7 +277,9 @@ export function extractUdfPlainText(
       const value = renderBlock(child, pool, warnings, renderOptions);
       if (value.trim()) {
         const label = child.name === "header" ? "Üst bilgi" : "Alt bilgi";
-        headerFooterParts.push(label + ":\\n" + value);
+        const section = label + ":\\n" + value;
+        if (child.name === "header") headerParts.push(section);
+        else footerParts.push(section);
       }
       continue;
     }
@@ -285,7 +288,7 @@ export function extractUdfPlainText(
     else if (child.name === "paragraph") bodyParts.push("");
   }
 
-  sections.push(...headerFooterParts, bodyParts.join("\\n"));
+  sections.push(...headerParts, bodyParts.join("\\n"), ...footerParts);
   let text = sections.filter((section) => section.length > 0).join("\\n\\n");
   text = text.replace(/\\r\\n?/gu, "\\n").replace(/\\n{3,}/gu, "\\n\\n").trim();
 
