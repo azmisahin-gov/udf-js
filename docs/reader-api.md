@@ -5,7 +5,7 @@ The Reader is a source-preserving parser for the ZIP/XML structure currently obs
 ## Read a file
 
 ```ts
-import { readUdf, writeOriginalUdf } from "@udf-js/reader";
+import { extractUdfPlainText, readUdf, writeOriginalUdf } from "@udf-js/reader";
 
 const input = new Uint8Array(await file.arrayBuffer());
 const result = readUdf(input);
@@ -14,9 +14,26 @@ console.log(result.formatId);
 console.log(result.entryInfo);
 console.log(result.contentTextPool);
 
+// Readable text: paragraphs in order, table cells separated by " | ".
+const plainText = extractUdfPlainText(result);
+console.log(plainText.text);
+
 // Safe no-edit export: returns a copy of the exact original ZIP bytes.
 const original = writeOriginalUdf(result);
 ```
+
+
+## Readable plain-text extraction
+
+`extractUdfPlainText(result)` resolves each paragraph's `startOffset` and `length` against the shared text pool, then walks document elements in order. Paragraph boundaries become line breaks; table cells are separated by ` | `; nested tables are traversed recursively; images become `[Görsel]` markers. Text stored in header/footer blocks is shown under a separate label before/after the body. Character formatting is omitted for a readable plain-text view.
+
+Options:
+
+- `includeHeadersAndFooters: false` omits separately stored header/footer text.
+- `tableCellSeparator: " | "` changes the cell separator.
+- `imagePlaceholder: "[Görsel]"` changes the placeholder for image objects.
+
+The extractor reports invalid or out-of-range offsets instead of throwing. It currently indexes the text pool using JavaScript string offsets (UTF-16 code units); supplementary Unicode offset behavior remains a compatibility question and produces a warning when such characters occur.
 
 ## Result fields
 
