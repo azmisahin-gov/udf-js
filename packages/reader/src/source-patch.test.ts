@@ -3,17 +3,34 @@ import { decodeUtf8, readZipContainer, writeZipContainer } from "@udf-js/contain
 import { readUdf } from "./index.js";
 import {
   inspectUdfSourcePreservation,
+  writeUdfTextPoolEdits,
   writeUdfTextPoolPatches
 } from "./source-patch.js";
 
-describe("source-aware text-pool patches", () => {
-  it("changes an equal-length range and keeps the rest of the XML and opaque ZIP payloads", () => {
+function makeSource(pool: string, rangeMarkup: string, extra = "") {
+  const xml =
+    '<template><content><![CDATA[' + pool + ']]></content>' +
+    '<elements>' + rangeMarkup + '</elements>' + extra + '</template>';
+  return readUdf(writeZipContainer({
+    "content.xml": xml,
+    "documentproperties.xml": "<properties custom='untouched'/>",
+    "vendor/blob.bin": new Uint8Array([0, 1, 2, 127, 128, 255])
+  }));
+}
+
+function patchedXml(bytes: Uint8Array): string {
+  const entries = readZipContainer(bytes);
+  return decodeUtf8(entries["content.xml"]!);
+}
+
+describe("source-aware text-pool patches and rebasing", () => {
+  it("changes equal-length ranges while keeping XML markup and opaque ZIP payloads", () => {
     const xml = [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<template format_id="1.8">',
       '<content><![CDATA[Başlık 😀 son]]></content>',
       '<!-- keep this comment -->',
-      '<elements custom="keep"><paragraph vendorFlag="x"><content startOffset="0" length="6"/></paragraph></elements>',
+      '<elements custom="keep"><paragraph vendorFlag="x"><content startOffset="0" length="6"/><content startOffset="6" length="6"/></paragraph></elements>',
       '<vendorExtension mode="keep"><nested value="42"/></vendorExtension>',
       '<styles><style name="default" size="12"/></styles>',
       '</template>'
@@ -28,6 +45,8 @@ describe("source-aware text-pool patches", () => {
 
     const inventory = inspectUdfSourcePreservation(source);
     expect(inventory.canPatchTextPoolSafely).toBe(true);
+    expect(inventory.canReindexTextPoolSafely).toBe(true);
+    expect(inventory.textRangeCount).toBe(2);
     expect(inventory.opaqueArchiveEntries.map((entry) => entry.path)).toEqual([
       "documentproperties.xml",
       "vendor/blob.bin"
@@ -38,20 +57,22 @@ describe("source-aware text-pool patches", () => {
       { startOffset: 7, length: 1, text: "🌟" }
     ]);
     const entries = readZipContainer(patched);
-    const patchedXml = decodeUtf8(entries["content.xml"]!);
+    const xmlOut = decodeUtf8(entries["content.xml"]!);
 
-    expect(patchedXml).toContain("<!-- keep this comment -->");
-    expect(patchedXml).toContain('<elements custom="keep">');
-    expect(patchedXml).toContain('vendorFlag="x"');
-    expect(patchedXml).toContain('<vendorExtension mode="keep"><nested value="42"/></vendorExtension>');
+    expect(xmlOut).toContain("<!-- keep this comment -->");
+    expect(xmlOut).toContain('<elements custom="keep">');
+    expect(xmlOut).toContain('vendorFlag="x"');
+    expect(xmlOut).toContain('<vendorExtension mode="keep"><nested value="42"/></vendorExtension>');
     expect(decodeUtf8(entries["documentproperties.xml"]!)).toBe("<properties custom='untouched'/>");
     expect(entries["vendor/blob.bin"]).toEqual(opaquePayload);
-    expect(readUdf(patched).contentTextPool).toBe("Bölüm! 🌟 son");
+    expect(readUdf(patched).contentTextPool).toBe("Bölüm 🌟 son");
   });
 
   it("uses Unicode code-point positions by default", () => {
-    const xml = '<template><content><![CDATA[A😀B]]></content><elements /></template>';
-    const source = readUdf(writeZipContainer({ "content.xml": xml }));
+    const source = makeSource(
+      "A😀B",
+      '<paragraph><content startOffset="0" length="3"/></paragraph>'
+    );
     const patched = writeUdfTextPoolPatches(source, [
       { startOffset: 1, length: 1, text: "😎" }
     ]);
@@ -64,12 +85,14 @@ describe("source-aware text-pool patches", () => {
       "other.bin": new Uint8Array([3, 2, 1])
     });
     expect(writeUdfTextPoolPatches(readUdf(original), [])).toEqual(original);
+    expect(writeUdfTextPoolEdits(readUdf(original), [])).toEqual(original);
   });
 
-  it("rejects length-changing, out-of-range, and overlapping patches", () => {
-    const source = readUdf(writeZipContainer({
-      "content.xml": "<template><content><![CDATA[abcdef]]></content></template>"
-    }));
+  it("rejects length-changing, out-of-range, and overlapping equal-length patches", () => {
+    const source = makeSource(
+      "abcdef",
+      '<paragraph><content startOffset="0" length="6"/></paragraph>'
+    );
     expect(() => writeUdfTextPoolPatches(source, [
       { startOffset: 0, length: 2, text: "long" }
     ])).toThrow(/equal-length/u);
@@ -80,6 +103,110 @@ describe("source-aware text-pool patches", () => {
       { startOffset: 0, length: 3, text: "ABC" },
       { startOffset: 2, length: 2, text: "DE" }
     ])).toThrow(/overlap/u);
+  });
+
+  it("inserts inside a referenced range and shifts every later reference", () => {
+    const source = makeSource(
+      "alpha\nbeta\n",
+      '<paragraph><content startOffset="0" length="6"/></paragraph>' +
+      '<paragraph><content startOffset="6" length="5"/></paragraph>',
+      '<vendorExtension offset="untouched"/>'
+    );
+    const output = writeUdfTextPoolEdits(source, [
+      { startOffset: 5, deleteLength: 0, text: "!" }
+    ]);
+    const xml = patchedXml(output);
+    expect(readUdf(output).contentTextPool).toBe("alpha!\nbeta\n");
+    expect(xml).toContain('startOffset="0" length="7"');
+    expect(xml).toContain('startOffset="7" length="5"');
+    expect(xml).toContain('<vendorExtension offset="untouched"/>');
+  });
+
+  it("deletes inside a range and rebases following range offsets", () => {
+    const source = makeSource(
+      "alpha\nbeta\n",
+      '<paragraph><content startOffset="0" length="6"/></paragraph>' +
+      "<paragraph><content length='5' startOffset='6'/></paragraph>"
+    );
+    const output = writeUdfTextPoolEdits(source, [
+      { startOffset: 1, deleteLength: 2, text: "" }
+    ]);
+    const xml = patchedXml(output);
+    expect(readUdf(output).contentTextPool).toBe("aha\nbeta\n");
+    expect(xml).toContain('startOffset="0" length="4"');
+    expect(xml).toContain("length='5' startOffset='4'");
+  });
+
+  it("attaches a boundary insertion to the following range", () => {
+    const source = makeSource(
+      "alpha\nbeta\n",
+      '<paragraph><content startOffset="0" length="6"/></paragraph>' +
+      '<paragraph><content startOffset="6" length="5"/></paragraph>'
+    );
+    const output = writeUdfTextPoolEdits(source, [
+      { startOffset: 6, deleteLength: 0, text: "X" }
+    ]);
+    const xml = patchedXml(output);
+    expect(readUdf(output).contentTextPool).toBe("alpha\nXbeta\n");
+    expect(xml).toContain('startOffset="0" length="6"');
+    expect(xml).toContain('startOffset="6" length="6"');
+  });
+
+  it("replaces a whole range with a longer string and shifts later text", () => {
+    const source = makeSource(
+      "one\ntwo\n",
+      '<paragraph><content startOffset="0" length="4"/></paragraph>' +
+      '<paragraph><content startOffset="4" length="4"/></paragraph>'
+    );
+    const output = writeUdfTextPoolEdits(source, [
+      { startOffset: 0, deleteLength: 4, text: "first\n" }
+    ]);
+    const xml = patchedXml(output);
+    expect(readUdf(output).contentTextPool).toBe("first\ntwo\n");
+    expect(xml).toContain('startOffset="0" length="6"');
+    expect(xml).toContain('startOffset="6" length="4"');
+  });
+
+  it("rejects edits crossing a range boundary or inserting into an unreferenced gap", () => {
+    const source = makeSource(
+      "alpha\nbeta\n",
+      '<paragraph><content startOffset="0" length="6"/></paragraph>' +
+      '<paragraph><content startOffset="6" length="5"/></paragraph>'
+    );
+    expect(() => writeUdfTextPoolEdits(source, [
+      { startOffset: 4, deleteLength: 4, text: "new" }
+    ])).toThrow(/boundary/u);
+    expect(() => writeUdfTextPoolEdits(source, [
+      { startOffset: 20, deleteLength: 0, text: "x" }
+    ])).toThrow(/beyond/u);
+  });
+
+  it("rejects incomplete and malformed offset references before editing", () => {
+    const source = makeSource(
+      "abc",
+      '<paragraph><content startOffset="0"/></paragraph>'
+    );
+    const inventory = inspectUdfSourcePreservation(source);
+    expect(inventory.canPatchTextPoolSafely).toBe(true);
+    expect(inventory.canReindexTextPoolSafely).toBe(false);
+    expect(inventory.reindexLimitations.join(" ")).toMatch(/only one/u);
+    expect(() => writeUdfTextPoolEdits(source, [
+      { startOffset: 0, deleteLength: 1, text: "A" }
+    ])).toThrow(/cannot be safely rebased/u);
+  });
+
+  it("rebases UTF-16 offsets only when explicitly requested", () => {
+    const source = makeSource(
+      "A😀B",
+      '<paragraph><content startOffset="3" length="1"/></paragraph>'
+    );
+    const output = writeUdfTextPoolEdits(
+      source,
+      [{ startOffset: 0, deleteLength: 1, text: "XY" }],
+      { offsetUnit: "utf16" }
+    );
+    expect(readUdf(output).contentTextPool).toBe("XY😀B");
+    expect(patchedXml(output)).toContain('startOffset="4" length="1"');
   });
 
   it("rejects source layouts with multiple CDATA sections rather than normalizing them", () => {
@@ -95,15 +222,16 @@ describe("source-aware text-pool patches", () => {
   });
 
   it("splits CDATA terminators safely and rejects XML-forbidden characters", () => {
-    const source = readUdf(writeZipContainer({
-      "content.xml": "<template><content><![CDATA[abc]]></content></template>"
-    }));
+    const source = makeSource(
+      "abc",
+      '<paragraph><content startOffset="0" length="3"/></paragraph>'
+    );
     const patched = writeUdfTextPoolPatches(source, [
       { startOffset: 0, length: 3, text: "]]>" }
     ]);
     expect(readUdf(patched).contentTextPool).toBe("]]>");
-    expect(() => writeUdfTextPoolPatches(source, [
-      { startOffset: 0, length: 3, text: "a\u0001c" }
+    expect(() => writeUdfTextPoolEdits(source, [
+      { startOffset: 0, deleteLength: 3, text: "a\u0001c" }
     ])).toThrow(/XML 1\.0/u);
   });
 });
