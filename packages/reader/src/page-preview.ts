@@ -217,17 +217,34 @@ function imageDataUrl(element: XmlElement, warnings: Set<string>): string | unde
   const value = element.attributes.imageData?.trim();
   if (!value) return undefined;
 
-  const prefix = "data:image/png;base64,";
-  const payload = value.startsWith(prefix) ? value.slice(prefix.length) : value;
+  const known = [
+    { signature: "iVBORw0KGgo", mime: "image/png" },
+    { signature: "/9j/", mime: "image/jpeg" },
+    { signature: "R0lGOD", mime: "image/gif" }
+  ];
+  let payload = value;
+  let mime: string | undefined;
+  if (value.startsWith("data:")) {
+    const match = /^data:(image\/(?:png|jpeg|gif));base64,([A-Za-z0-9+/]+={0,2})$/u.exec(value);
+    if (!match) {
+      warnings.add("An embedded image data URI used an unsupported or invalid format and was replaced by a placeholder.");
+      return undefined;
+    }
+    mime = match[1];
+    payload = match[2]!;
+  } else {
+    mime = known.find((item) => payload.startsWith(item.signature))?.mime;
+  }
+
   if (payload.length > MAX_INLINE_IMAGE_BASE64) {
     warnings.add("An embedded image exceeded the preview limit and was replaced by a placeholder.");
     return undefined;
   }
-  if (!payload.startsWith("iVBORw0KGgo") || !/^[A-Za-z0-9+/]+={0,2}$/u.test(payload)) {
-    warnings.add("An image payload was retained in the source but not displayed because its PNG signature was not recognized.");
+  if (!mime || !/^[A-Za-z0-9+/]+={0,2}$/u.test(payload)) {
+    warnings.add("An image payload was retained in the source but not displayed because its PNG/JPEG/GIF signature was not recognized.");
     return undefined;
   }
-  return prefix + payload;
+  return "data:" + mime + ";base64," + payload;
 }
 
 function imageRun(element: XmlElement, warnings: Set<string>): UdfPreviewImageRun {
@@ -324,9 +341,10 @@ function parseImage(element: XmlElement, warnings: Set<string>): UdfPreviewImage
 function parseTableCell(
   cell: XmlElement,
   pool: UdfTextPoolView,
-  warnings: Set<string>
+  warnings: Set<string>,
+  inheritedAttributes: Record<string, string>
 ): UdfPreviewTableCell {
-  const attributes = cell.attributes;
+  const attributes = { ...inheritedAttributes, ...cell.attributes };
   const colSpan = finiteAttribute(attributes, ["colspan"], 1, 100);
   const rowSpan = finiteAttribute(attributes, ["rowspan"], 1, 100);
   const alignValue = attributes.align?.toLowerCase();
@@ -373,7 +391,9 @@ function parseTable(
   const rows = getXmlChildren(element, "row").map((row) => ({
     attributes: { ...row.attributes },
     heightPt: finiteAttribute(row.attributes, ["height"], 0, 1000),
-    cells: getXmlChildren(row, "cell").map((cell) => parseTableCell(cell, pool, warnings))
+    cells: getXmlChildren(row, "cell").map((cell) =>
+      parseTableCell(cell, pool, warnings, { ...element.attributes, ...row.attributes })
+    )
   }));
 
   return {
