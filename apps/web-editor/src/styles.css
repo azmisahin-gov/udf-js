@@ -170,3 +170,6 @@ textarea { display: block; width: 100%; min-height: 430px; resize: vertical; bor
   .draft-text-field { grid-column: auto; }
   .new-document-panel { margin-top: 14px; }
 }
+
+.udf-preview-tab { white-space: pre; tab-size: 8; }
+.udf-preview-page-field { display: inline-block; color: #53657b; border-bottom: 1px dashed #98a6b8; font-size: .85em; }
