@@ -198,6 +198,7 @@ describe("source-aware text-pool patches and rebasing", () => {
   it("rebases UTF-16 offsets only when explicitly requested", () => {
     const source = makeSource(
       "A😀B",
+      '<paragraph><content startOffset="0" length="1"/></paragraph>' +
       '<paragraph><content startOffset="3" length="1"/></paragraph>'
     );
     const output = writeUdfTextPoolEdits(
