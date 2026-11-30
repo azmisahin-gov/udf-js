@@ -19,6 +19,19 @@ interface LoadedDocument {
 }
 
 
+
+function previewParagraphStyle(block: Extract<UdfPreviewBlock, { type: "paragraph" }>): CSSProperties {
+  const style: CSSProperties = {};
+  if (block.alignment) style.textAlign = block.alignment;
+  if (block.leftIndentPt !== undefined) style.marginLeft = `${block.leftIndentPt}pt`;
+  if (block.rightIndentPt !== undefined) style.marginRight = `${block.rightIndentPt}pt`;
+  if (block.firstLineIndentPt !== undefined) style.textIndent = `${block.firstLineIndentPt}pt`;
+  if (block.lineSpacing !== undefined) style.lineHeight = 1 + block.lineSpacing;
+  if (block.spaceBeforePt !== undefined) style.marginTop = `${block.spaceBeforePt}pt`;
+  if (block.spaceAfterPt !== undefined) style.marginBottom = `${block.spaceAfterPt}pt`;
+  return style;
+}
+
 function renderPreviewInline(run: UdfPreviewInline, key: string): ReactNode {
   if (run.type === "image") {
     return (
@@ -58,6 +71,7 @@ function renderPreviewBlocks(blocks: UdfPreviewBlock[], prefix: string): ReactNo
           <p
             className="udf-preview-paragraph"
             data-alignment-code={block.alignmentCode}
+            style={previewParagraphStyle(block)}
             key={key}
           >
             {block.listMarker && <span className="udf-preview-list-marker">{block.listMarker}</span>}
@@ -69,9 +83,24 @@ function renderPreviewBlocks(blocks: UdfPreviewBlock[], prefix: string): ReactNo
           <table className="udf-preview-table" key={key}>
             <tbody>
               {block.rows.map((row, rowIndex) => (
-                <tr key={`${key}-row-${rowIndex}`}>
+                <tr
+                  key={`${key}-row-${rowIndex}`}
+                  style={row.heightPt !== undefined && row.heightPt > 0 ? { height: `${row.heightPt}pt` } : undefined}
+                >
                   {row.cells.map((cell, cellIndex) => (
-                    <td key={`${key}-cell-${cellIndex}`}>
+                    <td
+                      key={`${key}-cell-${cellIndex}`}
+                      colSpan={cell.colSpan}
+                      rowSpan={cell.rowSpan}
+                      style={{
+                        verticalAlign: cell.verticalAlign,
+                        backgroundColor: cell.backgroundColor,
+                        borderTop: cell.borderTop,
+                        borderRight: cell.borderRight,
+                        borderBottom: cell.borderBottom,
+                        borderLeft: cell.borderLeft
+                      }}
+                    >
                       {renderPreviewBlocks(cell.blocks, `${key}-cell-${cellIndex}`)}
                     </td>
                   ))}
@@ -280,16 +309,25 @@ export default function App() {
                   <h2>Sayfa görünümü</h2>
                   <p>Kaynak XML’de bulunan paragraf, biçim, tablo, görsel ve sayfa sonu yapısından oluşturulur.</p>
                 </div>
-                <span className="panel-tag">YAKLAŞIK ÖNİZLEME</span>
+                <span className="panel-tag">{pagePreview.pageGeometry.sizeLabel} · {pagePreview.pageGeometry.orientation === "landscape" ? "Yatay" : "Dikey"}</span>
               </div>
               <div className="page-preview-note">
-                Sayfa boyutu, kenar boşluğu, hizalama kodları ve bazı yazı ölçülerinin UDF birimleri henüz
-                doğrulanmadı. Kağıt alanı ve yazı ölçüleri bu nedenle yaklaşık gösterilir; bu görünüm resmî
-                çıktı veya UYAP Editör eşdeğeri değildir.
+                Tanınan A4 boyutu, yön, punto kenar boşlukları ve yaygın hizalama kodları uygulanır. Bilinmeyen
+                sayfa boyutları ile bazı tablo, liste ve sayfa numarası ayrıntıları yaklaşık gösterilir; bu
+                görünüm resmî çıktı veya UYAP Editör eşdeğeri değildir.
               </div>
               <div className="page-preview-viewport">
                 {pagePreview.pages.map((page, index) => (
-                  <article className="udf-page" key={`page-${index}`} aria-label={`Önizleme sayfası ${index + 1}`}>
+                  <article
+                    className="udf-page"
+                    key={`page-${index}`}
+                    aria-label={`Önizleme sayfası ${index + 1}`}
+                    style={{
+                      width: `${pagePreview.pageGeometry.widthMm}mm`,
+                      minHeight: `${pagePreview.pageGeometry.heightMm}mm`,
+                      padding: `${pagePreview.pageGeometry.marginsPt.top}pt ${pagePreview.pageGeometry.marginsPt.right}pt ${pagePreview.pageGeometry.marginsPt.bottom}pt ${pagePreview.pageGeometry.marginsPt.left}pt`
+                    }}
+                  >
                     {pagePreview.header.length > 0 && (
                       <header className="udf-page-header">
                         {renderPreviewBlocks(pagePreview.header, `page-${index}-header`)}
