@@ -40,7 +40,7 @@ describe("readUdf", () => {
 
 describe("extractUdfPlainText", () => {
   it("renders header, paragraphs, table cells and footer as readable text", () => {
-    const pool = "T.C.\\nBAŞSAVCILIĞI\\nKonu: Bilgi\\nBirinci paragraf\\nİkinci paragraf\\nHücre A\\nHücre B\\nAlt bilgi\\n";
+    const pool = "T.C.\nBAŞSAVCILIĞI\nKonu: Bilgi\nBirinci paragraf\nİkinci paragraf\nHücre A\nHücre B\nAlt bilgi\n";
     const range = (value: string) =>
       '<content startOffset="' + pool.indexOf(value) + '" length="' + value.length + '"/>';
 
@@ -48,14 +48,14 @@ describe("extractUdfPlainText", () => {
       '<template format_id="1.8">',
       '<content><![CDATA[' + pool + ']]></content>',
       '<elements>',
-      '<header><paragraph>' + range("T.C.\\n") + '</paragraph></header>',
-      '<paragraph>' + range("BAŞSAVCILIĞI\\n") + '</paragraph>',
-      '<paragraph>' + range("Konu: Bilgi\\n") + '</paragraph>',
-      '<paragraph>' + range("Birinci paragraf\\n") + '</paragraph>',
-      '<paragraph>' + range("İkinci paragraf\\n") + '</paragraph>',
-      '<table><row><cell><paragraph>' + range("Hücre A\\n") + '</paragraph></cell>',
-      '<cell><paragraph>' + range("Hücre B\\n") + '</paragraph></cell></row></table>',
-      '<footer><paragraph>' + range("Alt bilgi\\n") + '</paragraph></footer>',
+      '<header><paragraph>' + range("T.C.\n") + '</paragraph></header>',
+      '<paragraph>' + range("BAŞSAVCILIĞI\n") + '</paragraph>',
+      '<paragraph>' + range("Konu: Bilgi\n") + '</paragraph>',
+      '<paragraph>' + range("Birinci paragraf\n") + '</paragraph>',
+      '<paragraph>' + range("İkinci paragraf\n") + '</paragraph>',
+      '<table><row><cell><paragraph>' + range("Hücre A\n") + '</paragraph></cell>',
+      '<cell><paragraph>' + range("Hücre B\n") + '</paragraph></cell></row></table>',
+      '<footer><paragraph>' + range("Alt bilgi\n") + '</paragraph></footer>',
       '</elements><styles/></template>'
     ].join("");
 
@@ -63,21 +63,21 @@ describe("extractUdfPlainText", () => {
     const plain = extractUdfPlainText(result);
     expect(plain.warnings).toEqual([]);
     expect(plain.text).toBe([
-      "Üst bilgi:\\nT.C.",
-      "BAŞSAVCILIĞI\\nKonu: Bilgi\\nBirinci paragraf\\nİkinci paragraf",
+      "Üst bilgi:\nT.C.",
+      "BAŞSAVCILIĞI\nKonu: Bilgi\nBirinci paragraf\nİkinci paragraf",
       "Hücre A | Hücre B",
-      "Alt bilgi:\\nAlt bilgi"
-    ].join("\\n\\n"));
+      "Alt bilgi:\nAlt bilgi"
+    ].join("\n\n"));
   });
 
   it("can omit page headers and footers", () => {
-    const pool = "Üst\\nGövde\\nAlt\\n";
+    const pool = "Üst\nGövde\nAlt\n";
     const range = (value: string) =>
       '<content startOffset="' + pool.indexOf(value) + '" length="' + value.length + '"/>';
     const xml = '<template><content><![CDATA[' + pool + ']]></content><elements>' +
-      '<header><paragraph>' + range("Üst\\n") + '</paragraph></header>' +
-      '<paragraph>' + range("Gövde\\n") + '</paragraph>' +
-      '<footer><paragraph>' + range("Alt\\n") + '</paragraph></footer>' +
+      '<header><paragraph>' + range("Üst\n") + '</paragraph></header>' +
+      '<paragraph>' + range("Gövde\n") + '</paragraph>' +
+      '<footer><paragraph>' + range("Alt\n") + '</paragraph></footer>' +
       '</elements></template>';
     const result = readUdf(writeZipContainer({ "content.xml": xml }));
     expect(extractUdfPlainText(result, { includeHeadersAndFooters: false }).text).toBe("Gövde");
