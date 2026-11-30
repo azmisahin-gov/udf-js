@@ -138,7 +138,7 @@ function colorToArgb(value: string, path: string): number {
   return ((alpha! << 24) | (red! << 16) | (green! << 8) | blue!) | 0;
 }
 
-function serializeMarks(marks: { bold?: boolean; italic?: boolean; underline?: boolean; fontFamily?: string; fontSize?: number; color?: string } | undefined, path: string): string {
+function serializeMarks(marks: import("@udf-js/core").TextMarks | undefined, path: string): string {
   if (!marks) return "";
   let attributes = "";
   if (marks.fontFamily !== undefined) {
@@ -152,9 +152,11 @@ function serializeMarks(marks: { bold?: boolean; italic?: boolean; underline?: b
   if (marks.bold) attributes += ' bold="true"';
   if (marks.italic) attributes += ' italic="true"';
   if (marks.underline) attributes += ' underline="true"';
-  if (marks.color !== undefined) {
-    attributes += ' foreground="' + colorToArgb(marks.color, path + ".color") + '"';
-  }
+  if (marks.strikethrough) attributes += ' strikethrough="true"';
+  if (marks.subscript) attributes += ' subscript="true"';
+  if (marks.superscript) attributes += ' superscript="true"';
+  if (marks.color !== undefined) attributes += ' foreground="' + colorToArgb(marks.color, path + ".color") + '"';
+  if (marks.background !== undefined) attributes += ' background="' + colorToArgb(marks.background, path + ".background") + '"';
   return attributes;
 }
 
@@ -209,8 +211,8 @@ function serializePageFormat(document: UdfDocument): string {
     'topMargin="' + formatNumber(margins.top, "page.margins.top", 0, 360) + '"',
     'bottomMargin="' + formatNumber(margins.bottom, "page.margins.bottom", 0, 360) + '"',
     'paperOrientation="' + (page.orientation === "landscape" ? "0" : "1") + '"',
-    'headerFOffset="20.0"',
-    'footerFOffset="20.0"'
+    'headerFOffset="' + formatNumber(page.headerOffset ?? 20, "page.headerOffset", 0, 360) + '"',
+    'footerFOffset="' + formatNumber(page.footerOffset ?? 20, "page.footerOffset", 0, 360) + '"'
   ];
   return "<properties><pageFormat " + attrs.join(" ") + " /></properties>";
 }
@@ -244,7 +246,11 @@ function serializeStyles(document: UdfDocument, resolver: string): string {
     if (style.bold !== undefined) attributes += ' bold="' + String(style.bold) + '"';
     if (style.italic !== undefined) attributes += ' italic="' + String(style.italic) + '"';
     if (style.underline !== undefined) attributes += ' underline="' + String(style.underline) + '"';
+    if (style.strikethrough !== undefined) attributes += ' strikethrough="' + String(style.strikethrough) + '"';
+    if (style.subscript !== undefined) attributes += ' subscript="' + String(style.subscript) + '"';
+    if (style.superscript !== undefined) attributes += ' superscript="' + String(style.superscript) + '"';
     if (style.color !== undefined) attributes += ' foreground="' + colorToArgb(style.color, "styles." + style.name + ".color") + '"';
+    if (style.background !== undefined) attributes += ' background="' + colorToArgb(style.background, "styles." + style.name + ".background") + '"';
     return "<style" + attributes + " />";
   });
   return "<styles>" + styles.join("") + "</styles>";
@@ -296,9 +302,16 @@ function serializeParagraph(
   pool: ReturnType<typeof createTextPoolBuilder>,
   path: string
 ): string {
-  const paragraphAttributes = [
+  const attributes = [
     'Alignment="' + alignmentCode(block.alignment, path + ".alignment") + '"'
   ];
+  if (block.leftIndent !== undefined) attributes.push('LeftIndent="' + formatNumber(block.leftIndent, path + ".leftIndent", -720, 720) + '"');
+  if (block.rightIndent !== undefined) attributes.push('RightIndent="' + formatNumber(block.rightIndent, path + ".rightIndent", -720, 720) + '"');
+  if (block.firstLineIndent !== undefined) attributes.push('FirstLineIndent="' + formatNumber(block.firstLineIndent, path + ".firstLineIndent", -720, 720) + '"');
+  if (block.lineSpacing !== undefined) attributes.push('LineSpacing="' + formatNumber(block.lineSpacing, path + ".lineSpacing", -0.9, 3) + '"');
+  if (block.spaceBefore !== undefined) attributes.push('SpaceAbove="' + formatNumber(block.spaceBefore, path + ".spaceBefore", 0, 720) + '"');
+  if (block.spaceAfter !== undefined) attributes.push('SpaceBelow="' + formatNumber(block.spaceAfter, path + ".spaceAfter", 0, 720) + '"');
+
   let contents = "";
   if (block.runs.length === 0 || block.runs.every((run) => run.text.length === 0)) {
     const range = pool.append("\u200B");
@@ -320,7 +333,22 @@ function serializeParagraph(
   } else if (block.runs.length === 0 || block.runs.every((run) => run.text.length === 0)) {
     pool.append("\n");
   }
-  return "<paragraph " + paragraphAttributes.join(" ") + ">" + contents + "</paragraph>";
+  return "<paragraph " + attributes.join(" ") + ">" + contents + "</paragraph>";
+}
+
+function serializeTableBorder(border: import("@udf-js/core").TableBorder, path: string): string {
+  const edgeBits: Record<"top" | "right" | "bottom" | "left", number> = {
+    top: 1, right: 2, bottom: 4, left: 8
+  };
+  const edges = border.edges ?? ["top", "right", "bottom", "left"];
+  const spec = edges.reduce((sum, edge) => sum | edgeBits[edge], 0);
+  if (!Number.isInteger(spec) || spec < 0 || spec > 15) fail("Invalid table border edges", path + ".edges");
+  const width = formatNumber(border.width, path + ".width", 0, 20);
+  const style = border.style;
+  if (!["none", "solid", "dotted", "dashed", "double"].includes(style)) fail("Unsupported table border style", path + ".style");
+  const color = colorToArgb(border.color ?? "#555555", path + ".color");
+  return 'border="borderCell" borderWidth="' + width + '" borderColor="' + color +
+    '" borderSpec="' + spec + '" borderStyle="borderStyle-' + style + '"';
 }
 
 function serializeBlock(
