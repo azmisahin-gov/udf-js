@@ -90,6 +90,34 @@ describe("convertUdfToDocument", () => {
     }
   });
 
+
+  it("maps paragraph indentation, spacing and extended character marks", () => {
+    const pool = "Biçimli\n";
+    const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
+      pageFormat +
+      '<elements><paragraph Alignment="3" LeftIndent="12" RightIndent="8" FirstLineIndent="-3" LineSpacing="1.25" SpaceAbove="4" SpaceBelow="6">' +
+      '<content startOffset="0" length="8" bold="true" strikethrough="true" subscript="true" superscript="false" background="16776960"/>' +
+      "</paragraph></elements></template>";
+    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+
+    expect(result.issues).toEqual([]);
+    expect(result.document?.blocks[0]).toMatchObject({
+      type: "paragraph",
+      alignment: "justify",
+      leftIndent: 12,
+      rightIndent: 8,
+      firstLineIndent: -3,
+      lineSpacing: 1.25,
+      spaceBefore: 4,
+      spaceAfter: 6,
+      runs: [{
+        type: "text",
+        text: "Biçimli\n",
+        marks: { bold: true, strikethrough: true, subscript: true, superscript: false, background: "#ffff00" }
+      }]
+    });
+  });
+
   it("decodes supported embedded images into core assets", () => {
     const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/A94AAAAASUVORK5CYII=";
     const xml = '<template format_id="1.8"><content><![CDATA[]]></content>' +
