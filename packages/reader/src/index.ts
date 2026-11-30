@@ -165,7 +165,7 @@ function inlineText(
 }
 
 function removeParagraphTerminator(value: string): string {
-  return value.replace(/(?:\\r?\\n)+$/u, "");
+  return value.replace(/(?:\r?\n)+$/u, "");
 }
 
 function renderParagraph(
@@ -192,7 +192,7 @@ function renderTable(
     return getXmlChildren(table)
       .map((child) => renderBlock(child, pool, warnings, options))
       .filter((part) => part.length > 0)
-      .join("\\n");
+      .join("\n");
   }
 
   return rows.map((row) => {
@@ -201,11 +201,11 @@ function renderTable(
       const blocks = getXmlChildren(cell)
         .map((child) => renderBlock(child, pool, warnings, options))
         .filter((part) => part.length > 0);
-      if (blocks.length > 0) return blocks.join("\\n");
+      if (blocks.length > 0) return blocks.join("\n");
 
       return inlineText(cell, pool, warnings, options.imagePlaceholder);
     }).join(options.tableCellSeparator);
-  }).join("\\n");
+  }).join("\n");
 }
 
 function renderBlock(
@@ -231,7 +231,7 @@ function renderBlock(
       return getXmlChildren(element)
         .map((child) => renderBlock(child, pool, warnings, options))
         .filter((part) => part.length > 0)
-        .join("\\n");
+        .join("\n");
     case "content":
     case "space":
       return inlineText(element, pool, warnings, options.imagePlaceholder);
@@ -239,7 +239,7 @@ function renderBlock(
       return getXmlChildren(element)
         .map((child) => renderBlock(child, pool, warnings, options))
         .filter((part) => part.length > 0)
-        .join("\\n");
+        .join("\n");
   }
 }
 
@@ -277,7 +277,7 @@ export function extractUdfPlainText(
       const value = renderBlock(child, pool, warnings, renderOptions);
       if (value.trim()) {
         const label = child.name === "header" ? "Üst bilgi" : "Alt bilgi";
-        const section = label + ":\\n" + value;
+        const section = label + ":\n" + value;
         if (child.name === "header") headerParts.push(section);
         else footerParts.push(section);
       }
@@ -288,9 +288,9 @@ export function extractUdfPlainText(
     else if (child.name === "paragraph") bodyParts.push("");
   }
 
-  sections.push(...headerParts, bodyParts.join("\\n"), ...footerParts);
-  let text = sections.filter((section) => section.length > 0).join("\\n\\n");
-  text = text.replace(/\\r\\n?/gu, "\\n").replace(/\\n{3,}/gu, "\\n\\n").trim();
+  sections.push(...headerParts, bodyParts.join("\n"), ...footerParts);
+  let text = sections.filter((section) => section.length > 0).join("\n\n");
+  text = text.replace(/\r\n?/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim();
 
   if (/[\\u{10000}-\\u{10FFFF}]/u.test(pool)) {
     warnings.add("The text pool contains supplementary Unicode characters; UDF offset units for these characters have not yet been verified.");
