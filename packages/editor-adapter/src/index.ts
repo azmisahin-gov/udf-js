@@ -1,0 +1,21 @@
+import { addParagraph, createDocument, type UdfDocument } from "@udf-js/core";
+
+export interface PlainTextEditorState {
+  text: string;
+}
+
+/** Minimal adapter; non-paragraph blocks and rich marks are not represented. */
+export function toPlainTextEditorState(document: UdfDocument): PlainTextEditorState {
+  return {
+    text: document.blocks.map((block) => {
+      if (block.type === "paragraph") return block.runs.map((run) => run.text).join("");
+      return "";
+    }).join("\n")
+  };
+}
+
+export function fromPlainTextEditorState(state: PlainTextEditorState, formatId = "1.8"): UdfDocument {
+  const document = createDocument({ formatId });
+  for (const line of state.text.split(/\r?\n/u)) addParagraph(document, line);
+  return document;
+}

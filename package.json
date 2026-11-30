@@ -1,0 +1,19 @@
+{
+  "name": "udf-js-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
+  "engines": { "node": ">=20.19.0", "pnpm": ">=10.0.0" },
+  "scripts": {
+    "dev": "pnpm --filter @udf-js/web-editor dev",
+    "build": "turbo run build",
+    "test": "vitest run",
+    "typecheck": "turbo run typecheck",
+    "clean": "turbo run clean"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}
