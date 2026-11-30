@@ -302,10 +302,12 @@ export function extractUdfPagePreview(document: UdfReadResult): UdfPagePreview {
     };
   }
 
-  const headerElement = getXmlChild(elements, "header");
-  const footerElement = getXmlChild(elements, "footer");
-  const header = headerElement ? parseBlocks(headerElement, pool, warnings) : [];
-  const footer = footerElement ? parseBlocks(footerElement, pool, warnings) : [];
+  const header = getXmlChildren(elements, "header").flatMap((element) =>
+    parseBlocks(element, pool, warnings)
+  );
+  const footer = getXmlChildren(elements, "footer").flatMap((element) =>
+    parseBlocks(element, pool, warnings)
+  );
 
   const pages: UdfPreviewPage[] = [{ blocks: [] }];
   for (const element of getXmlChildren(elements)) {
