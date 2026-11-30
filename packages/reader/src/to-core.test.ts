@@ -131,10 +131,16 @@ describe("convertUdfToDocument", () => {
       '<elements><paragraph TabSet="36.0:0:0,72.0:2:1">' +
       '<content startOffset="0" length="1"/><tab startOffset="1" length="1"/>' +
       '<content startOffset="2" length="2"/></paragraph></elements></template>';
-    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+    const source = readUdf(makeUdf(xml));
+    const blocked = convertUdfToDocument(source);
+    expect(blocked.document).toBeUndefined();
+    expect(blocked.requiresLossyApproval).toBe(true);
+
+    const result = convertUdfToDocument(source, { allowLossy: true });
     const paragraph = result.document?.blocks[0];
 
-    expect(result.issues).toEqual([]);
+    expect(result.document).toBeDefined();
+    expect(result.issues.every((issue) => issue.severity === "warning")).toBe(true);
     expect(paragraph?.type).toBe("paragraph");
     if (paragraph?.type === "paragraph") {
       expect(paragraph.tabStops).toEqual([
@@ -156,9 +162,12 @@ describe("convertUdfToDocument", () => {
       '<footer pageNumber-spec="BSP32_40" pageNumber-fontFace="Arial" pageNumber-fontSize="10" ' +
       'pageNumber-foreStr="Sayfa " pageNumber-afterStr=" / toplam" pageNumber-pageStartNumStr="1"/>' +
       '</elements></template>';
-    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+    const source = readUdf(makeUdf(xml));
+    const result = convertUdfToDocument(source, { allowLossy: true });
 
-    expect(result.issues).toEqual([]);
+    expect(result.document).toBeDefined();
+    expect(result.issues.some((issue) => issue.code === "PREVIEW_WARNING" &&
+      issue.message.includes("not calculated in the visual preview"))).toBe(true);
     expect(result.document?.footerAttributes).toMatchObject({
       "pageNumber-spec": "BSP32_40",
       "pageNumber-fontFace": "Arial",
