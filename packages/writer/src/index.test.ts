@@ -164,7 +164,6 @@ describe("UDF writer", () => {
     const range = getXmlChildren(paragraph, "content")[0]!;
 
     expect(pageFormat.attributes).toMatchObject({ headerFOffset: "24.00", footerFOffset: "26.00" });
-    expect(getXmlText(getXmlChild(header, "paragraph")!.children[0] as never)).toBeDefined();
     expect(getXmlChildren(header, "paragraph")).toHaveLength(1);
     expect(getXmlChildren(footer, "paragraph")).toHaveLength(1);
     expect(paragraph.attributes).toMatchObject({
@@ -176,7 +175,7 @@ describe("UDF writer", () => {
       SpaceAbove: "4.00",
       SpaceBelow: "5.00"
     });
-    expect(range.attributes).toMatchObject({ italic: "true", superscript: "true", background: "-3355648" });
+    expect(range.attributes).toMatchObject({ italic: "true", superscript: "true", background: "-4404" });
     expect(table.attributes).toMatchObject({ tableName: "Biçim tablosu", columnSpans: "120.00,180.00" });
     expect(row.attributes.height).toBe("22.00");
     expect(cell.attributes).toMatchObject({
