@@ -127,7 +127,7 @@ function collectTextRanges(
         if (
           !Number.isSafeInteger(start) || start < 0 ||
           !Number.isSafeInteger(length) || length < 0 ||
-          !Number.isSafeInteger(end) || end > poolLength
+          !Number.isSafeInteger(end) || end > poolLength.length
         ) {
           limitations.push(
             "<" + element.name + "> has an invalid or out-of-range text reference."
