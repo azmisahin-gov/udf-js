@@ -48,12 +48,28 @@ export interface UdfPreviewParagraph {
   listMarker?: string;
 }
 
+export interface UdfPreviewTableCell {
+  blocks: UdfPreviewBlock[];
+  attributes: Readonly<Record<string, string>>;
+  colSpan?: number;
+  rowSpan?: number;
+  verticalAlign?: "top" | "middle" | "bottom";
+  backgroundColor?: string;
+  borderTop?: string;
+  borderRight?: string;
+  borderBottom?: string;
+  borderLeft?: string;
+}
+
+export interface UdfPreviewTableRow {
+  attributes: Readonly<Record<string, string>>;
+  heightPt?: number;
+  cells: UdfPreviewTableCell[];
+}
+
 export interface UdfPreviewTable {
   type: "table";
-  rows: Array<{
-    attributes: Readonly<Record<string, string>>;
-    cells: Array<{ blocks: UdfPreviewBlock[]; attributes: Readonly<Record<string, string>> }>;
-  }>;
+  rows: UdfPreviewTableRow[];
   attributes: Readonly<Record<string, string>>;
 }
 
@@ -136,6 +152,11 @@ function safeColor(value: string | undefined): string | undefined {
     return "#" + [red, green, blue].map((part) => part.toString(16).padStart(2, "0")).join("");
   }
   return "rgba(" + red + ", " + green + ", " + blue + ", " + Number((alpha / 255).toFixed(3)) + ")";
+}
+
+/** Converts a recognized CSS color or UDF signed/unsigned ARGB integer to CSS. */
+export function udfColorToCss(value: string | undefined): string | undefined {
+  return safeColor(value);
 }
 
 function mergeMarks(parent: UdfPreviewMarks, attributes: Record<string, string>): UdfPreviewMarks {
@@ -300,6 +321,50 @@ function parseImage(element: XmlElement, warnings: Set<string>): UdfPreviewImage
   return imageRun(element, warnings);
 }
 
+function parseTableCell(
+  cell: XmlElement,
+  pool: UdfTextPoolView,
+  warnings: Set<string>
+): UdfPreviewTableCell {
+  const attributes = cell.attributes;
+  const colSpan = finiteAttribute(attributes, ["colspan"], 1, 100);
+  const rowSpan = finiteAttribute(attributes, ["rowspan"], 1, 100);
+  const alignValue = attributes.align?.toLowerCase();
+  const verticalAlign =
+    alignValue === "vcenter" ? "middle" :
+    alignValue === "bottom" ? "bottom" :
+    alignValue === "top" ? "top" : undefined;
+
+  const styleValue = attributes.borderStyle?.replace(/^borderStyle-/u, "").toLowerCase();
+  const borderName = attributes.border?.toLowerCase();
+  const borderWidth = finiteAttribute(attributes, ["borderWidth"], 0, 20) ?? 0.5;
+  const borderSpec = finiteAttribute(attributes, ["borderSpec"], 0, 15) ??
+    (borderName && borderName !== "bordernone" ? 15 : 0);
+  const borderColor = safeColor(attributes.borderColor) ?? "#555555";
+  const borderStyle = styleValue && ["none", "solid", "dotted", "dashed", "double"].includes(styleValue)
+    ? styleValue
+    : "solid";
+  const borderFor = (mask: number): string | undefined => {
+    if (borderName === "bordernone" || borderStyle === "none" || (Math.trunc(borderSpec) & mask) === 0) {
+      return undefined;
+    }
+    return borderWidth + "pt " + borderStyle + " " + borderColor;
+  };
+
+  return {
+    blocks: parseBlocks(cell, pool, warnings),
+    attributes: { ...attributes },
+    colSpan,
+    rowSpan,
+    verticalAlign,
+    backgroundColor: safeColor(attributes.fillColor),
+    borderTop: borderFor(1),
+    borderRight: borderFor(2),
+    borderBottom: borderFor(4),
+    borderLeft: borderFor(8)
+  };
+}
+
 function parseTable(
   element: XmlElement,
   pool: UdfTextPoolView,
@@ -307,10 +372,8 @@ function parseTable(
 ): UdfPreviewTable {
   const rows = getXmlChildren(element, "row").map((row) => ({
     attributes: { ...row.attributes },
-    cells: getXmlChildren(row, "cell").map((cell) => ({
-      blocks: parseBlocks(cell, pool, warnings),
-      attributes: { ...cell.attributes }
-    }))
+    heightPt: finiteAttribute(row.attributes, ["height"], 0, 1000),
+    cells: getXmlChildren(row, "cell").map((cell) => parseTableCell(cell, pool, warnings))
   }));
 
   return {
