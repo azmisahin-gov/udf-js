@@ -232,23 +232,23 @@ describe("source-aware text-pool patches and rebasing", () => {
 
   it("appends a direct body paragraph before the footer and extends the text pool", () => {
     const source = makeSource(
-      "one\\n",
+      "one\n",
       '<paragraph id="first"><content startOffset="0" length="4"/></paragraph>' +
       '<footer keep="yes"/>'
     );
     const output = insertUdfParagraph(source, "two");
     const xml = patchedXml(output);
     const result = readUdf(output);
-    expect(result.contentTextPool).toBe("one\\ntwo\\n");
+    expect(result.contentTextPool).toBe("one\ntwo\n");
     expect(xml).toContain('<paragraph Alignment="0"><content startOffset="4" length="4" family="Times New Roman" size="12" /></paragraph>');
     expect(xml.indexOf('<paragraph Alignment="0">')).toBeLessThan(xml.indexOf('<footer keep="yes"/>'));
     expect(xml).toContain('<paragraph id="first">');
-    expect(extractUdfPlainText(result).text).toBe("one\\ntwo");
+    expect(extractUdfPlainText(result).text).toBe("one\ntwo");
   });
 
   it("inserts a direct body paragraph after the selected paragraph", () => {
     const source = makeSource(
-      "one\\ntwo\\n",
+      "one\ntwo\n",
       '<paragraph id="first"><content startOffset="0" length="4"/></paragraph>' +
       '<table><row><cell /></row></table>' +
       '<paragraph id="second"><content startOffset="4" length="4"/></paragraph>'
@@ -258,19 +258,19 @@ describe("source-aware text-pool patches and rebasing", () => {
     expect(xml.indexOf('<paragraph id="first">')).toBeLessThan(xml.indexOf('<paragraph Alignment="1">'));
     expect(xml.indexOf('<paragraph Alignment="1">')).toBeLessThan(xml.indexOf("<table>"));
     expect(xml).toContain('startOffset="8" length="7"');
-    expect(readUdf(output).contentTextPool).toBe("one\\ntwo\\nmiddle\\n");
+    expect(readUdf(output).contentTextPool).toBe("one\ntwo\nmiddle\n");
   });
 
   it("removes a direct paragraph and rebases the remaining body ranges", () => {
     const source = makeSource(
-      "one\\ntwo\\n",
+      "one\ntwo\n",
       '<paragraph id="first"><content startOffset="0" length="4"/></paragraph>' +
       '<paragraph id="second"><content startOffset="4" length="4"/></paragraph>',
       '<vendorExtension keep="yes"/>'
     );
     const output = removeUdfParagraph(source, 0);
     const xml = patchedXml(output);
-    expect(readUdf(output).contentTextPool).toBe("two\\n");
+    expect(readUdf(output).contentTextPool).toBe("two\n");
     expect(xml).not.toContain('id="first"');
     expect(xml).toContain('<paragraph id="second"><content startOffset="0" length="4"/></paragraph>');
     expect(xml).toContain('<vendorExtension keep="yes"/>');
@@ -279,18 +279,18 @@ describe("source-aware text-pool patches and rebasing", () => {
 
   it("removes a paragraph with adjacent run ranges as one contiguous text-pool span", () => {
     const source = makeSource(
-      "ab\\ncd\\n",
+      "ab\ncd\n",
       '<paragraph id="first"><content startOffset="0" length="1"/><content startOffset="1" length="2"/></paragraph>' +
       '<paragraph id="second"><content startOffset="3" length="3"/></paragraph>'
     );
     const output = removeUdfParagraph(source, 0);
-    expect(readUdf(output).contentTextPool).toBe("cd\\n");
+    expect(readUdf(output).contentTextPool).toBe("cd\n");
     expect(patchedXml(output)).toContain('startOffset="0" length="3"');
   });
 
   it("rejects paragraph removal when its text range is shared outside the paragraph", () => {
     const source = makeSource(
-      "text\\n",
+      "text\n",
       '<paragraph id="first"><content startOffset="0" length="5"/></paragraph>' +
       '<paragraph id="second"><content startOffset="0" length="5"/></paragraph>'
     );
