@@ -70,6 +70,25 @@ export function validateDocumentModel(document: UdfDocument): ValidationResult {
               severity: "error",
               path: blockPath + ".runs[" + runIndex + "]"
             });
+          } else if (run.type === "tab" && run.text !== "\\t") {
+            issues.push({
+              code: "TAB_RUN_INVALID",
+              message: "A tab run must contain exactly one tab character.",
+              severity: "error",
+              path: blockPath + ".runs[" + runIndex + "]"
+            });
+          }
+        });
+        block.tabStops?.forEach((stop, stopIndex) => {
+          if (!Number.isFinite(stop.position) || stop.position < 0 || stop.position > 2000 ||
+            !Number.isInteger(stop.alignmentCode) || stop.alignmentCode < 0 || stop.alignmentCode > 9 ||
+            !Number.isInteger(stop.leaderCode) || stop.leaderCode < 0 || stop.leaderCode > 9) {
+            issues.push({
+              code: "PARAGRAPH_TAB_STOP_INVALID",
+              message: "Tab stop position and raw alignment/leader codes must be within supported bounds.",
+              severity: "error",
+              path: blockPath + ".tabStops[" + stopIndex + "]"
+            });
           }
         });
       }
@@ -113,6 +132,17 @@ export function validateDocumentModel(document: UdfDocument): ValidationResult {
                   message: name + " must be an integer from 1 to 100.",
                   severity: "error",
                   path: blockPath + ".rows[" + rowIndex + "].cells[" + cellIndex + "]." + name
+                });
+              }
+            }
+            for (const [edge, border] of Object.entries(cell.borders ?? {})) {
+              if (!border || !Number.isFinite(border.width) || border.width < 0 || border.width > 20 ||
+                !["none", "solid", "dotted", "dashed", "double"].includes(border.style)) {
+                issues.push({
+                  code: "TABLE_CELL_EDGE_BORDER_INVALID",
+                  message: "Independent cell-edge border settings are invalid.",
+                  severity: "error",
+                  path: blockPath + ".rows[" + rowIndex + "].cells[" + cellIndex + "].borders." + edge
                 });
               }
             }
