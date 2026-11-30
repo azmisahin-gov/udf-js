@@ -40,7 +40,7 @@
 - [ ] Recursive tables, merged cells, nested tables, and cell formatting.
 - [ ] Images and placement semantics.
 - [ ] Headers, footers, lists, page breaks, and page numbering.
-- [x] Add an approximate page preview model for observed paragraphs, character marks, tables, images, headers/footers, and page breaks.
+- [x] Add an approximate page preview model for observed paragraphs, resolver styles, lists, character marks, recursive tables, image formats, headers/footers, page geometry and page breaks.
 - [ ] Verify page geometry, orientation, alignment codes, spacing, list semantics, and table pagination against official-editor fixtures.
 
 ## Phase 5 — Web editor
