@@ -104,7 +104,7 @@ describe("convertUdfToDocument", () => {
   });
 
   it("reports tab-stop semantics that cannot be represented by the core model", () => {
-    const pool = "A\\tB";
+    const pool = "A\tB";
     const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
       pageFormat + '<elements><paragraph><content startOffset="0" length="1"/>' +
       '<tab startOffset="1" length="1"/><content startOffset="2" length="1"/></paragraph></elements></template>';
