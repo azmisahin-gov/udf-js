@@ -331,7 +331,7 @@ function serializeParagraph(
       if (typeof run.text !== "string") fail("Text run content must be a string", path + ".runs[" + runIndex + "]");
       const range = pool.append(run.text);
       if (run.type === "tab") {
-        if (run.text !== "\\t") fail("Tab runs must contain exactly one tab character", path + ".runs[" + runIndex + "]");
+        if (run.text !== "\t") fail("Tab runs must contain exactly one tab character", path + ".runs[" + runIndex + "]");
         contents += '<tab startOffset="' + range.startOffset + '" length="' + range.length + '" />';
       } else {
         contents += '<content startOffset="' + range.startOffset + '" length="' + range.length +
