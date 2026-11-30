@@ -84,7 +84,7 @@ function classifyLine(line: string, index: number): OfficialLetterSectionKind {
   if (SIGNATURE_MARK.test(value) || /^(?:İmza|Elektronik\s+imza)\s*:?$/iu.test(value)) {
     return "signature";
   }
-  if (RECIPIENT_ENDING.test(value) || /^Sayın\s+/iu.test(value)) return "recipient";
+  if (RECIPIENT_ENDING.test(value) || /^Sayın\s+/iu.test(value) || /^Muhatap\b/iu.test(value)) return "recipient";
 
   const isLetterheadLine =
     index < 8 &&
