@@ -31,46 +31,63 @@ describe("convertUdfToDocument", () => {
     }]);
   });
 
-  it("blocks header/footer loss by default and requires explicit opt-in", () => {
+  it("maps header and footer sections without dropping their content", () => {
     const pool = "Üst bilgi\nGövde\nAlt bilgi\n";
     const range = (value: string) =>
       '<content startOffset="' + Array.from(pool).slice(0, Array.from(pool).join("").indexOf(value)).length +
       '" length="' + Array.from(value).length + '"/>';
     const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
-      pageFormat + "<elements>" +
+      '<properties><pageFormat mediaSizeName="1" paperOrientation="1" topMargin="30" rightMargin="30" bottomMargin="30" leftMargin="30" headerFOffset="24" footerFOffset="26"/></properties>' +
+      "<elements>" +
       "<header><paragraph>" + range("Üst bilgi\n") + "</paragraph></header>" +
       "<paragraph>" + range("Gövde\n") + "</paragraph>" +
       "<footer><paragraph>" + range("Alt bilgi\n") + "</paragraph></footer>" +
       "</elements></template>";
     const bytes = makeUdf(xml);
     const read = readUdf(bytes);
-    const blocked = convertUdfToDocument(read);
+    const converted = convertUdfToDocument(read);
 
-    expect(blocked.document).toBeUndefined();
-    expect(blocked.requiresLossyApproval).toBe(true);
-    expect(blocked.issues.some((issue) => issue.code === "HEADER_FOOTER_NOT_SUPPORTED")).toBe(true);
-
-    const approved = convertUdfToDocument(read, { allowLossy: true });
-    expect(approved.document?.blocks).toHaveLength(1);
-    expect(approved.document?.blocks[0]).toMatchObject({
+    expect(converted.document).toBeDefined();
+    expect(converted.issues).toEqual([]);
+    expect(converted.document?.page.headerOffset).toBe(24);
+    expect(converted.document?.page.footerOffset).toBe(26);
+    expect(converted.document?.header[0]).toMatchObject({
       type: "paragraph",
-      runs: [{ text: "Gövde\n" }]
+      runs: [{ type: "text", text: "Üst bilgi\n" }]
+    });
+    expect(converted.document?.footer[0]).toMatchObject({
+      type: "paragraph",
+      runs: [{ type: "text", text: "Alt bilgi\n" }]
+    });
+    expect(converted.document?.blocks[0]).toMatchObject({
+      type: "paragraph",
+      runs: [{ type: "text", text: "Gövde\n" }]
     });
     expect(writeOriginalUdf(read)).toEqual(bytes);
   });
 
-  it("reports table formatting that is not represented by the core model", () => {
+  it("maps table column widths, row heights, fills, alignment, spans and borders", () => {
     const pool = "Hücre\n";
     const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
-      pageFormat + "<elements><table columnCount=\"1\" columnSpans=\"250\" border=\"borderCell\">" +
-      '<row height="20"><cell colspan="1" fillColor="16711680"><paragraph>' +
+      pageFormat + '<elements><table tableName="Detay" columnCount="1" columnSpans="250" border="borderCell" borderWidth="1.5" borderColor="-16777216" borderSpec="15" borderStyle="borderStyle-solid">' +
+      '<row height="20"><cell colspan="1" align="vcenter" fillColor="16711680"><paragraph>' +
       '<content startOffset="0" length="6"/></paragraph></cell></row></table></elements></template>';
     const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+    const table = result.document?.blocks[0];
 
-    expect(result.document).toBeUndefined();
-    expect(result.issues.some((issue) => issue.code === "TABLE_COLUMN_WIDTHS_NOT_SUPPORTED")).toBe(true);
-    expect(result.issues.some((issue) => issue.code === "TABLE_ROW_FORMAT_NOT_SUPPORTED")).toBe(true);
-    expect(result.issues.some((issue) => issue.code === "TABLE_CELL_FORMAT_NOT_SUPPORTED")).toBe(true);
+    expect(result.issues).toEqual([]);
+    expect(table?.type).toBe("table");
+    if (table?.type === "table") {
+      expect(table.name).toBe("Detay");
+      expect(table.columnWidths).toEqual([250]);
+      expect(table.rows[0]?.height).toBe(20);
+      expect(table.rows[0]?.cells[0]).toMatchObject({
+        colSpan: 1,
+        verticalAlign: "middle",
+        backgroundColor: "#ff0000",
+        border: { width: 1.5, style: "solid", color: "#000000", edges: ["top", "right", "bottom", "left"] }
+      });
+    }
   });
 
   it("decodes supported embedded images into core assets", () => {
