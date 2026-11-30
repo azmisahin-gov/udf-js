@@ -56,6 +56,12 @@ function numberAttribute(value: number, path: string, minimum: number, maximum: 
   return String(value);
 }
 
+function integerAttribute(value: number, path: string, minimum: number, maximum: number): number {
+  numberAttribute(value, path, minimum, maximum);
+  if (!Number.isInteger(value)) fail("Value must be a whole number", path);
+  return value;
+}
+
 function formatNumber(value: number, path: string, minimum: number, maximum: number, decimals = 2): string {
   numberAttribute(value, path, minimum, maximum);
   return value.toFixed(decimals);
@@ -307,7 +313,7 @@ function serializeParagraph(
   }
 
   const lastRun = block.runs.at(-1);
-  if (lastRun?.text.endsWith("\n") || lastRun?.text.endsWith("\r")) {
+  if (lastRun?.text.endsWith("\n")) {
     // The final run already carries its paragraph terminator.
   } else if (block.runs.length > 0 && block.runs.some((run) => run.text.length > 0)) {
     pool.append("\n");
@@ -337,14 +343,10 @@ function serializeBlock(
       const rows = block.rows.map((row, rowIndex) => {
         const cells = row.cells.map((cell, cellIndex) => {
           const cellPath = path + ".rows[" + rowIndex + "].cells[" + cellIndex + "]";
-          const colSpan = cell.colSpan ?? 1;
-          const rowSpan = cell.rowSpan ?? 1;
-          const colSpanAttr = colSpan > 1
-            ? ' colspan="' + Math.trunc(Number(numberAttribute(colSpan, cellPath + ".colSpan", 1, 100))) + '"'
-            : "";
-          const rowSpanAttr = rowSpan > 1
-            ? ' rowspan="' + Math.trunc(Number(numberAttribute(rowSpan, cellPath + ".rowSpan", 1, 100))) + '"'
-            : "";
+          const colSpan = integerAttribute(cell.colSpan ?? 1, cellPath + ".colSpan", 1, 100);
+          const rowSpan = integerAttribute(cell.rowSpan ?? 1, cellPath + ".rowSpan", 1, 100);
+          const colSpanAttr = colSpan > 1 ? ' colspan="' + colSpan + '"' : "";
+          const rowSpanAttr = rowSpan > 1 ? ' rowspan="' + rowSpan + '"' : "";
           const cellBlocks = cell.blocks.length > 0
             ? cell.blocks.map((nested, nestedIndex) => serializeBlock(nested, pool, assets, cellPath + ".blocks[" + nestedIndex + "]", depth + 1)).join("")
             : serializeParagraph({ type: "paragraph", runs: [] }, pool, cellPath + ".empty");
@@ -352,8 +354,9 @@ function serializeBlock(
         }).join("");
         return '<row rowName="row' + (rowIndex + 1) + '" rowType="dataRow">' + cells + "</row>";
       }).join("");
-      const columnCount = Math.max(1, ...block.rows.map((row) =>
-        row.cells.reduce((sum, cell) => sum + (cell.colSpan ?? 1), 0)
+      const columnCount = Math.max(1, ...block.rows.map((row, rowIndex) =>
+        row.cells.reduce((sum, cell, cellIndex) =>
+          sum + integerAttribute(cell.colSpan ?? 1, path + ".rows[" + rowIndex + "].cells[" + cellIndex + "].colSpan", 1, 100), 0)
       ));
       return '<table tableName="Sabit" columnCount="' + columnCount + '" border="borderCell">' + rows + "</table>";
     }
