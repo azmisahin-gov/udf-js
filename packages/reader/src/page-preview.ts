@@ -286,7 +286,7 @@ function collectInlines(
   if (element.name === "tab") {
     const rangedText = textFromRange(element, pool, warnings);
     const value = rangedText === undefined ? getXmlText(element) : rangedText;
-    return [{ type: "tab", text: value || "\\t", marks }];
+    return [{ type: "tab", text: value || "\t", marks }];
   }
   if (element.name === "content" || element.name === "space") {
     const rangedText = textFromRange(element, pool, warnings);
