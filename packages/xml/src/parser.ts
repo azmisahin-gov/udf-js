@@ -65,7 +65,7 @@ const PREDEFINED_ENTITIES: Record<string, string> = {
 };
 
 function xmlError(message: string, offset: number): SyntaxError {
-  return new SyntaxError(\`Invalid XML at offset \${offset}: \${message}\`);
+  return new SyntaxError("Invalid XML at offset " + offset + ": " + message);
 }
 
 function isValidXmlCodePoint(value: number): boolean {
@@ -77,24 +77,39 @@ function isValidXmlCodePoint(value: number): boolean {
 
 /** Decodes only XML's five predefined entities and numeric character references. */
 export function decodeXmlEntities(value: string): string {
-  return value.replace(/&([^;]+);/gu, (match, entity: string) => {
-    if (Object.hasOwn(PREDEFINED_ENTITIES, entity)) return PREDEFINED_ENTITIES[entity]!;
-    if (entity.startsWith("#x") || entity.startsWith("#X")) {
+  let result = "";
+  let offset = 0;
+  while (offset < value.length) {
+    const ampersand = value.indexOf("&", offset);
+    if (ampersand < 0) {
+      result += value.slice(offset);
+      break;
+    }
+    result += value.slice(offset, ampersand);
+    const semicolon = value.indexOf(";", ampersand + 1);
+    if (semicolon < 0) throw new SyntaxError("Unterminated XML entity reference.");
+    const entity = value.slice(ampersand + 1, semicolon);
+    let decoded: string | undefined = PREDEFINED_ENTITIES[entity];
+
+    if (decoded === undefined && (entity.startsWith("#x") || entity.startsWith("#X"))) {
       const digits = entity.slice(2);
-      if (!/^[0-9a-f]+$/iu.test(digits)) throw new SyntaxError(\`Invalid XML character reference: &\${entity};\`);
+      if (!/^[0-9a-f]+$/iu.test(digits)) throw new SyntaxError("Invalid XML character reference: &" + entity + ";");
       const codePoint = Number.parseInt(digits, 16);
-      if (!isValidXmlCodePoint(codePoint)) throw new SyntaxError(\`Invalid XML character reference: &\${entity};\`);
-      return String.fromCodePoint(codePoint);
-    }
-    if (entity.startsWith("#")) {
+      if (!isValidXmlCodePoint(codePoint)) throw new SyntaxError("Invalid XML character reference: &" + entity + ";");
+      decoded = String.fromCodePoint(codePoint);
+    } else if (decoded === undefined && entity.startsWith("#")) {
       const digits = entity.slice(1);
-      if (!/^[0-9]+$/u.test(digits)) throw new SyntaxError(\`Invalid XML character reference: &\${entity};\`);
+      if (!/^[0-9]+$/u.test(digits)) throw new SyntaxError("Invalid XML character reference: &" + entity + ";");
       const codePoint = Number.parseInt(digits, 10);
-      if (!isValidXmlCodePoint(codePoint)) throw new SyntaxError(\`Invalid XML character reference: &\${entity};\`);
-      return String.fromCodePoint(codePoint);
+      if (!isValidXmlCodePoint(codePoint)) throw new SyntaxError("Invalid XML character reference: &" + entity + ";");
+      decoded = String.fromCodePoint(codePoint);
     }
-    throw new SyntaxError(\`Unsupported XML entity reference: &\${entity};\`);
-  });
+
+    if (decoded === undefined) throw new SyntaxError("Unsupported XML entity reference: &" + entity + ";");
+    result += decoded;
+    offset = semicolon + 1;
+  }
+  return result;
 }
 
 function readName(source: string, offset: number): { name: string; next: number } {
@@ -114,7 +129,7 @@ export function parseXml(source: string, options: ParseXmlOptions = {}): XmlDocu
   const maxNodes = options.maxNodes ?? 250_000;
   const maxDepth = options.maxDepth ?? 256;
   if (new TextEncoder().encode(source).byteLength > maxBytes) {
-    throw new RangeError(\`XML source exceeds the \${maxBytes} byte limit.\`);
+    throw new RangeError("XML source exceeds the " + maxBytes + " byte limit.");
   }
 
   const documentChildren: XmlNode[] = [];
@@ -125,22 +140,20 @@ export function parseXml(source: string, options: ParseXmlOptions = {}): XmlDocu
 
   const addNode = (node: XmlNode): void => {
     nodeCount += 1;
-    if (nodeCount > maxNodes) throw new RangeError(\`XML node count exceeds the \${maxNodes} node limit.\`);
+    if (nodeCount > maxNodes) throw new RangeError("XML node count exceeds the " + maxNodes + " node limit.");
     const parent = stack.at(-1);
     if (parent) {
       parent.children.push(node);
+    } else if (node.type === "text" && node.value.trim() === "") {
+      documentChildren.push(node);
+    } else if (node.type === "comment" || node.type === "processing-instruction") {
+      documentChildren.push(node);
+    } else if (node.type === "element") {
+      if (root) throw xmlError("Only one document element is allowed.", node.startOffset);
+      root = node;
+      documentChildren.push(node);
     } else {
-      if (node.type === "text" && node.value.trim() === "") {
-        documentChildren.push(node);
-      } else if (node.type === "comment" || node.type === "processing-instruction") {
-        documentChildren.push(node);
-      } else if (node.type === "element") {
-        if (root) throw xmlError("Only one document element is allowed.", node.startOffset);
-        root = node;
-        documentChildren.push(node);
-      } else {
-        throw xmlError("CDATA or non-whitespace text is not allowed outside the root element.", node.startOffset);
-      }
+      throw xmlError("CDATA or non-whitespace text is not allowed outside the root element.", node.startOffset);
     }
   };
 
@@ -215,7 +228,7 @@ export function parseXml(source: string, options: ParseXmlOptions = {}): XmlDocu
       const current = stack.pop();
       if (!current) throw xmlError("Unexpected closing tag.", start);
       if (current.name !== parsed.name) {
-        throw xmlError(\`Closing tag </\${parsed.name}> does not match <\${current.name}>.\`, start);
+        throw xmlError("Closing tag </" + parsed.name + "> does not match <" + current.name + ">.", start);
       }
       current.endTagStart = start;
       current.endOffset = position;
@@ -247,7 +260,7 @@ export function parseXml(source: string, options: ParseXmlOptions = {}): XmlDocu
       }
       const attr = readName(source, position);
       position = attr.next;
-      if (Object.hasOwn(attributes, attr.name)) throw xmlError(\`Duplicate attribute '\${attr.name}'.\`, position);
+      if (Object.hasOwn(attributes, attr.name)) throw xmlError("Duplicate attribute '" + attr.name + "'.", position);
       while (/\s/u.test(source[position] ?? "")) position += 1;
       if (source[position] !== "=") throw xmlError("Expected '=' after attribute name.", position);
       position += 1;
@@ -264,7 +277,7 @@ export function parseXml(source: string, options: ParseXmlOptions = {}): XmlDocu
       position = valueEnd + 1;
     }
 
-    if (position > source.length || source[position - 1] !== ">" ) {
+    if (position > source.length || source[position - 1] !== ">") {
       throw xmlError("Unterminated start tag.", start);
     }
 
@@ -282,11 +295,11 @@ export function parseXml(source: string, options: ParseXmlOptions = {}): XmlDocu
 
     if (!selfClosing) {
       stack.push(element);
-      if (stack.length > maxDepth) throw new RangeError(\`XML nesting depth exceeds the \${maxDepth} level limit.\`);
+      if (stack.length > maxDepth) throw new RangeError("XML nesting depth exceeds the " + maxDepth + " level limit.");
     }
   }
 
-  if (stack.length > 0) throw xmlError(\`Unclosed element <\${stack.at(-1)!.name}>.\`, stack.at(-1)!.startOffset);
+  if (stack.length > 0) throw xmlError("Unclosed element <" + stack.at(-1)!.name + ">.", stack.at(-1)!.startOffset);
   if (!root) throw xmlError("The document has no root element.", 0);
 
   return { source, root, children: documentChildren };
