@@ -163,7 +163,7 @@ export default function App() {
   const [reading, setReading] = useState(false);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("yeni-belge");
-  const [draftText, setDraftText] = useState("T.C.\\n\\nBelge metni buraya yazılır.");
+  const [draftText, setDraftText] = useState("T.C.\n\nBelge metni buraya yazılır.");
   const [draftOrientation, setDraftOrientation] = useState<"portrait" | "landscape">("portrait");
   const [draftAlignment, setDraftAlignment] = useState<TextAlignment>("left");
   const [generating, setGenerating] = useState(false);
