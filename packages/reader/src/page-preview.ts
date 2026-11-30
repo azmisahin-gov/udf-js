@@ -121,6 +121,8 @@ export interface UdfPagePreview {
   pages: UdfPreviewPage[];
   header: UdfPreviewBlock[];
   footer: UdfPreviewBlock[];
+  headerAttributes: Readonly<Record<string, string>>;
+  footerAttributes: Readonly<Record<string, string>>;
   /** Resolved base style selected by the elements resolver, when present. */
   defaultMarks: UdfPreviewMarks;
   /** Raw pageFormat values, preserved alongside the preview interpretation. */
@@ -301,7 +303,7 @@ function parseTabStops(value: string | undefined, warnings: Set<string>): UdfPre
   if (value === undefined || value.trim() === "") return undefined;
   const stops: NonNullable<UdfPreviewParagraph["tabStops"]> = [];
   for (const [index, token] of value.split(",").entries()) {
-    const match = /^\\s*(\\d+(?:\\.\\d+)?)\\s*:\\s*(\\d+)\\s*:\\s*(\\d+)\\s*$/u.exec(token);
+    const match = /^\s*(\d+(?:\.\d+)?)\s*:\s*(\d+)\s*:\s*(\d+)\s*$/u.exec(token);
     if (!match) {
       warnings.add("A paragraph TabSet entry is invalid and was not interpreted.");
       return undefined;
@@ -679,6 +681,8 @@ export function extractUdfPagePreview(
       pages: [{ blocks: [] }],
       header: [],
       footer: [],
+      headerAttributes: {},
+      footerAttributes: {},
       pageFormat,
       pageGeometry,
       defaultMarks: {},
@@ -700,6 +704,10 @@ export function extractUdfPagePreview(
 
   const headerElements = getXmlChildren(elements, "header");
   const footerElements = getXmlChildren(elements, "footer");
+  if (headerElements.length > 1) warnings.add("Multiple header sections were found; the preview currently shows their combined content.");
+  if (footerElements.length > 1) warnings.add("Multiple footer sections were found; the preview currently shows their combined content.");
+  const headerAttributes = { ...(headerElements[0]?.attributes ?? {}) };
+  const footerAttributes = { ...(footerElements[0]?.attributes ?? {}) };
   const header = headerElements.flatMap((element) =>
     parseBlocks(element, pool, warnings, defaultMarks, listState)
   );
@@ -739,7 +747,7 @@ export function extractUdfPagePreview(
     warnings.add("UTF-16 offset compatibility mode is active while the text pool contains supplementary characters; verify the preview ranges.");
   }
 
-  return { pages, header, footer, defaultMarks, pageFormat, pageGeometry, offsetUnit, warnings: [...warnings] };
+  return { pages, header, footer, headerAttributes, footerAttributes, defaultMarks, pageFormat, pageGeometry, offsetUnit, warnings: [...warnings] };
 }
 
 function hasUnknownAlignment(blocks: UdfPreviewBlock[]): boolean {
