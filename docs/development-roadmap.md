@@ -30,16 +30,18 @@
 ## Phase 3 — Writer
 
 - [x] Define the writer API contract.
-- [ ] Serialize verified structures only.
-- [ ] Implement offset calculation with explicit Unicode test cases.
+- [x] Serialize the supported normalized A4 structures to UDF 1.8 XML/ZIP, rejecting unsupported page sizes and unknown extensions by default.
+- [x] Implement code-point offset calculation with explicit supplementary-Unicode test cases.
+- [ ] Map Reader source XML to the normalized model without losing unsupported nodes.
 - [ ] Produce modified containers that open in the official editor.
 - [ ] Add semantic round-trip and compatibility tests.
 
 ## Phase 4 — Rich content
 
-- [ ] Recursive tables, merged cells, nested tables, and cell formatting.
-- [ ] Images and placement semantics.
-- [ ] Headers, footers, lists, page breaks, and page numbering.
+- [x] Recursive tables, merged cells, and nested tables in the normalized Writer model.
+- [x] PNG/JPEG/GIF image asset embedding with signature checks and dimensions.
+- [x] Page breaks and common list markers in the preview layer.
+- [ ] Headers, footers, page numbering, and full table-cell formatting in the normalized model and Writer.
 - [x] Add an approximate page preview model for observed paragraphs, resolver styles, lists, character marks, recursive tables, image formats, headers/footers, page geometry and page breaks.
 - [ ] Verify page geometry, orientation, alignment codes, spacing, list semantics, and table pagination against official-editor fixtures.
 
@@ -64,4 +66,4 @@
 
 ## Current release boundary
 
-The project now has an experimental, source-preserving reader and local browser inspector. It is not a full UDF editor or writer. It does not rewrite modified content, and it has not been declared compatible with every UYAP Editor version. Do not rely on it to create, revise, or submit legal documents.
+The project now has an experimental, source-preserving reader, local browser inspector, and a first Writer for new normalized A4 documents. It cannot yet edit an uploaded UDF while preserving unsupported source extensions, and it has not been declared compatible with every UYAP Editor version. Verify generated output in the official editor before operational use.
