@@ -296,7 +296,7 @@ function borderFromCssEdge(
   path: string
 ): Omit<import("@udf-js/core").TableBorder, "edges"> | undefined {
   if (!value) return undefined;
-  const match = /^([0-9]+(?:\\.[0-9]+)?)pt (none|solid|dotted|dashed|double) (.+)$/u.exec(value);
+  const match = /^([0-9]+(?:\.[0-9]+)?)pt (none|solid|dotted|dashed|double) (.+)$/u.exec(value);
   if (!match) {
     issues.push({
       code: "TABLE_BORDER_PARSE_FAILED",
