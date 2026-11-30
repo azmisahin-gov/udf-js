@@ -373,24 +373,59 @@ function serializeBlock(
           const cellPath = path + ".rows[" + rowIndex + "].cells[" + cellIndex + "]";
           const colSpan = integerAttribute(cell.colSpan ?? 1, cellPath + ".colSpan", 1, 100);
           const rowSpan = integerAttribute(cell.rowSpan ?? 1, cellPath + ".rowSpan", 1, 100);
-          const colSpanAttr = colSpan > 1 ? ' colspan="' + colSpan + '"' : "";
-          const rowSpanAttr = rowSpan > 1 ? ' rowspan="' + rowSpan + '"' : "";
+          const attributes: string[] = [];
+          if (colSpan > 1) attributes.push('colspan="' + colSpan + '"');
+          if (rowSpan > 1) attributes.push('rowspan="' + rowSpan + '"');
+          if (cell.verticalAlign) {
+            const align = cell.verticalAlign === "middle" ? "vcenter" : cell.verticalAlign;
+            attributes.push('align="' + align + '"');
+          }
+          if (cell.backgroundColor !== undefined) {
+            attributes.push('fillColor="' + colorToArgb(cell.backgroundColor, cellPath + ".backgroundColor") + '"');
+          }
+          const border = cell.border ?? block.border;
+          if (border) attributes.push(serializeTableBorder(border, cellPath + ".border"));
+
           const cellBlocks = cell.blocks.length > 0
-            ? cell.blocks.map((nested, nestedIndex) => serializeBlock(nested, pool, assets, cellPath + ".blocks[" + nestedIndex + "]", depth + 1)).join("")
+            ? cell.blocks.map((nested, nestedIndex) =>
+                serializeBlock(nested, pool, assets, cellPath + ".blocks[" + nestedIndex + "]", depth + 1)
+              ).join("")
             : serializeParagraph({ type: "paragraph", runs: [] }, pool, cellPath + ".empty");
-          return "<cell" + colSpanAttr + rowSpanAttr + ">" + cellBlocks + "</cell>";
+          return "<cell" + (attributes.length ? " " + attributes.join(" ") : "") + ">" + cellBlocks + "</cell>";
         }).join("");
-        return '<row rowName="row' + (rowIndex + 1) + '" rowType="dataRow">' + cells + "</row>";
+        const rowHeight = row.height === undefined ? "" :
+          ' height="' + formatNumber(row.height, path + ".rows[" + rowIndex + "].height", 0, 1000) + '"';
+        return '<row rowName="row' + (rowIndex + 1) + '" rowType="dataRow"' + rowHeight + ">" + cells + "</row>";
       }).join("");
       const columnCount = Math.max(1, ...block.rows.map((row, rowIndex) =>
         row.cells.reduce((sum, cell, cellIndex) =>
           sum + integerAttribute(cell.colSpan ?? 1, path + ".rows[" + rowIndex + "].cells[" + cellIndex + "].colSpan", 1, 100), 0)
       ));
-      return '<table tableName="Sabit" columnCount="' + columnCount + '" border="borderCell">' + rows + "</table>";
+      const tableName = block.name ?? "Sabit";
+      assertXmlCharacters(tableName, path + ".name");
+      const widths = block.columnWidths?.length
+        ? ' columnSpans="' + block.columnWidths.map((value, index) =>
+            formatNumber(value, path + ".columnWidths[" + index + "]", 1, 3000)
+          ).join(",") + '"'
+        : "";
+      const border = block.border ? " " + serializeTableBorder(block.border, path + ".border") : ' border="borderCell"';
+      return '<table tableName="' + escapeXmlAttribute(tableName) + '" columnCount="' + columnCount + '"' +
+        widths + border + ">" + rows + "</table>";
     }
     default:
       return fail("Unsupported document block type", path);
   }
+}
+
+function serializeBlocks(
+  blocks: UdfDocument["blocks"],
+  pool: ReturnType<typeof createTextPoolBuilder>,
+  assets: Map<string, UdfDocument["assets"][number]>,
+  path: string
+): string {
+  return blocks.map((block, index) =>
+    serializeBlock(block, pool, assets, path + "[" + index + "]", 0)
+  ).join("");
 }
 
 export function serializeUdfXml(document: UdfDocument, options: UdfWriterOptions = {}): UdfWriteResult {
@@ -411,9 +446,7 @@ export function serializeUdfXml(document: UdfDocument, options: UdfWriterOptions
     assets.set(asset.id, asset);
   }
 
-  let body = document.blocks.map((block, index) =>
-    serializeBlock(block, pool, assets, "blocks[" + index + "]", 0)
-  ).join("");
+  let body = serializeBlocks(document.blocks, pool, assets, "blocks");
 
   if (document.blocks.length === 0) {
     const range = pool.append("\u200B");
@@ -427,7 +460,11 @@ export function serializeUdfXml(document: UdfDocument, options: UdfWriterOptions
     '<template format_id="' + escapeXmlAttribute(formatId) + '">',
     "<content><![CDATA[" + escapeCdata(pool.value) + "]]></content>",
     serializePageFormat(document),
-    '<elements resolver="' + resolver + '">' + body + "</elements>",
+    '<elements resolver="' + resolver + '">' +
+      (document.header.length ? "<header>" + serializeBlocks(document.header, pool, assets, "header") + "</header>" : "") +
+      body +
+      (document.footer.length ? "<footer>" + serializeBlocks(document.footer, pool, assets, "footer") + "</footer>" : "") +
+      "</elements>",
     serializeStyles(document, resolver),
     "</template>"
   ].join("\n");
