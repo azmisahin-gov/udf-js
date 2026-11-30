@@ -7,6 +7,7 @@ A TypeScript toolkit for inspecting and reading UDF documents, with a browser-ba
 ## Current capabilities
 
 - Read ZIP-based UDF candidates and inspect their archive entries.
+- Extract readable plain text in document order, with paragraph breaks, table-cell separators, and separate header/footer sections.
 - Preflight ZIP central-directory metadata, archive entry count, declared expansion size, duplicate paths, encryption flags, compression methods, and unsafe paths before extraction.
 - Parse `content.xml` without resolving DTDs, external resources, or custom entities.
 - Preserve the original XML source, node order, attributes, comments, CDATA, and unknown element trees.
@@ -43,7 +44,7 @@ Open the web inspector at `/editor/`, select a local `.udf` file, review its arc
 ## SDK example
 
 ```ts
-import { readUdf, writeOriginalUdf } from "@udf-js/reader";
+import { extractUdfPlainText, readUdf, writeOriginalUdf } from "@udf-js/reader";
 
 const bytes = new Uint8Array(await file.arrayBuffer());
 const document = readUdf(bytes);
@@ -51,6 +52,7 @@ const document = readUdf(bytes);
 console.log(document.formatId);
 console.log(document.entryInfo);
 console.log(document.contentTextPool);
+console.log(extractUdfPlainText(document).text);
 
 // This is a no-edit preservation export. It does not serialize changed content.
 const originalBytes = writeOriginalUdf(document);
