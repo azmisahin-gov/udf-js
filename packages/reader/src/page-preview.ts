@@ -21,6 +21,12 @@ export interface UdfPreviewTextRun {
   marks: UdfPreviewMarks;
 }
 
+export interface UdfPreviewTabRun {
+  type: "tab";
+  text: string;
+  marks: UdfPreviewMarks;
+}
+
 export interface UdfPreviewImageRun {
   type: "image";
   alt: string;
@@ -31,7 +37,7 @@ export interface UdfPreviewImageRun {
   heightPt?: number;
 }
 
-export type UdfPreviewInline = UdfPreviewTextRun | UdfPreviewImageRun;
+export type UdfPreviewInline = UdfPreviewTextRun | UdfPreviewTabRun | UdfPreviewImageRun;
 
 export type UdfPreviewAlignment = "left" | "center" | "right" | "justify";
 
@@ -46,6 +52,7 @@ export interface UdfPreviewParagraph {
   lineSpacing?: number;
   spaceBeforePt?: number;
   spaceAfterPt?: number;
+  tabStops?: Array<{ positionPt: number; alignmentCode: number; leaderCode: number }>;
   attributes: Readonly<Record<string, string>>;
   listMarker?: string;
 }
@@ -276,13 +283,45 @@ function collectInlines(
   if (element.name === "image") return [imageRun(element, warnings)];
 
   const marks = mergeMarks(inheritedMarks, element.attributes);
-  if (element.name === "content" || element.name === "space" || element.name === "tab") {
+  if (element.name === "tab") {
+    const rangedText = textFromRange(element, pool, warnings);
+    const value = rangedText === undefined ? getXmlText(element) : rangedText;
+    return [{ type: "tab", text: value || "\\t", marks }];
+  }
+  if (element.name === "content" || element.name === "space") {
     const rangedText = textFromRange(element, pool, warnings);
     const value = rangedText === undefined ? getXmlText(element) : rangedText;
     return value ? [{ type: "text", text: value, marks }] : [];
   }
 
   return getXmlChildren(element).flatMap((child) => collectInlines(child, pool, warnings, marks));
+}
+
+function parseTabStops(value: string | undefined, warnings: Set<string>): UdfPreviewParagraph["tabStops"] {
+  if (value === undefined || value.trim() === "") return undefined;
+  const stops: NonNullable<UdfPreviewParagraph["tabStops"]> = [];
+  for (const [index, token] of value.split(",").entries()) {
+    const match = /^\\s*(\\d+(?:\\.\\d+)?)\\s*:\\s*(\\d+)\\s*:\\s*(\\d+)\\s*$/u.exec(token);
+    if (!match) {
+      warnings.add("A paragraph TabSet entry is invalid and was not interpreted.");
+      return undefined;
+    }
+    const positionPt = Number(match[1]);
+    const alignmentCode = Number(match[2]);
+    const leaderCode = Number(match[3]);
+    if (!Number.isFinite(positionPt) || positionPt < 0 || positionPt > 2000 ||
+      !Number.isSafeInteger(alignmentCode) || alignmentCode < 0 || alignmentCode > 9 ||
+      !Number.isSafeInteger(leaderCode) || leaderCode < 0 || leaderCode > 9) {
+      warnings.add("A paragraph TabSet entry is outside the supported numeric range and was not interpreted.");
+      return undefined;
+    }
+    stops.push({ positionPt, alignmentCode, leaderCode });
+    if (index >= 99) {
+      warnings.add("A paragraph TabSet exceeded 100 entries; remaining entries were ignored in preview.");
+      break;
+    }
+  }
+  return stops;
 }
 
 interface UdfListState {
@@ -423,6 +462,7 @@ function parseParagraph(
     lineSpacing,
     spaceBeforePt: finiteAttribute(element.attributes, ["SpaceAbove", "SpaceBefore"], 0, 720),
     spaceAfterPt: finiteAttribute(element.attributes, ["SpaceBelow", "SpaceAfter"], 0, 720),
+    tabStops: parseTabStops(element.attributes.TabSet, warnings),
     attributes: { ...element.attributes },
     listMarker: listMarker(element.attributes, listState, warnings)
   };
