@@ -314,4 +314,6 @@ export * from "./official-letter.js";
 
 export * from "./page-preview.js";
 
+export * from "./to-core.js";
+
 export type { UdfOffsetUnit } from "./text-pool.js";
