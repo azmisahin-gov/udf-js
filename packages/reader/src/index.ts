@@ -1,4 +1,5 @@
 import { decodeUtf8, readZipContainer, type ReadContainerOptions } from "@udf-js/container";
+import { createUdfTextPoolView, type UdfOffsetUnit, type UdfTextPoolView } from "./text-pool.js";
 import {
   getXmlChild,
   getXmlChildren,
@@ -109,6 +110,8 @@ export interface UdfPlainTextOptions {
   tableCellSeparator?: string;
   /** Placeholder used for images because their pixels are not plain text. */
   imagePlaceholder?: string;
+  /** UDF offsets default to Unicode code points; UTF-16 is an explicit compatibility override. */
+  offsetUnit?: UdfOffsetUnit;
 }
 
 export interface UdfPlainTextResult {
@@ -118,7 +121,7 @@ export interface UdfPlainTextResult {
 
 function rangeFromPool(
   element: import("@udf-js/xml").XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>
 ): string | undefined {
   const startValue = element.attributes.startOffset;
@@ -146,7 +149,7 @@ function rangeFromPool(
 
 function inlineText(
   element: import("@udf-js/xml").XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>,
   imagePlaceholder: string
 ): string {
@@ -170,7 +173,7 @@ function removeParagraphTerminator(value: string): string {
 
 function renderParagraph(
   element: import("@udf-js/xml").XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>,
   imagePlaceholder: string
 ): string {
@@ -183,7 +186,7 @@ function renderParagraph(
 
 function renderTable(
   table: import("@udf-js/xml").XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>,
   options: Required<Pick<UdfPlainTextOptions, "tableCellSeparator" | "imagePlaceholder">>
 ): string {
@@ -210,7 +213,7 @@ function renderTable(
 
 function renderBlock(
   element: import("@udf-js/xml").XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>,
   options: Required<Pick<UdfPlainTextOptions, "tableCellSeparator" | "imagePlaceholder">>
 ): string {
@@ -253,7 +256,10 @@ export function extractUdfPlainText(
   options: UdfPlainTextOptions = {}
 ): UdfPlainTextResult {
   const warnings = new Set<string>();
-  const pool = document.contentTextPool ?? "";
+  const pool = createUdfTextPoolView(
+    document.contentTextPool ?? "",
+    options.offsetUnit ?? "codePoint"
+  );
   const elements = getXmlChild(document.xml.root, "elements");
   if (!elements) {
     return {
@@ -292,8 +298,11 @@ export function extractUdfPlainText(
   let text = sections.filter((section) => section.length > 0).join("\n\n");
   text = text.replace(/\r\n?/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim();
 
-  if (/[\\u{10000}-\\u{10FFFF}]/u.test(pool)) {
-    warnings.add("The text pool contains supplementary Unicode characters; UDF offset units for these characters have not yet been verified.");
+  if (
+    options.offsetUnit === "utf16" &&
+    /[\\u{10000}-\\u{10FFFF}]/u.test(document.contentTextPool ?? "")
+  ) {
+    warnings.add("UTF-16 offset compatibility mode is active while the text pool contains supplementary characters; verify the extracted text.");
   }
 
   return { text, warnings: [...warnings] };
