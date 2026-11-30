@@ -35,6 +35,29 @@ Options:
 
 The extractor reports invalid or out-of-range offsets instead of throwing. It currently indexes the text pool using JavaScript string offsets (UTF-16 code units); supplementary Unicode offset behavior remains a compatibility question and produces a warning when such characters occur.
 
+## Heuristic official-letter analysis
+
+`analyzeOfficialLetter(text)` accepts the readable text returned by `extractUdfPlainText(result)` and groups lines into likely fields: institutional heading, recipient, date, number, subject, reference, body, signature, attachments, and distribution. The result includes section line numbers, detected signals, and a low/medium/high confidence indicator.
+
+```ts
+import { analyzeOfficialLetter, extractUdfPlainText, readUdf } from "@udf-js/reader";
+
+const document = readUdf(new Uint8Array(await file.arrayBuffer()));
+const readable = extractUdfPlainText(document);
+const analysis = analyzeOfficialLetter(readable.text);
+
+if (analysis.isLikelyOfficialLetter) {
+  console.log(analysis.sections);
+} else {
+  // Keep using the full readable text; do not force an uncertain classification.
+  console.log(readable.text);
+}
+```
+
+The detector uses text cues and conservative heuristics. Unknown lines remain in the body. A likely classification requires both a heading/recipient signal and a number/subject signal. The browser inspector always keeps the full plain-text view available alongside the grouped view.
+
+This is not a legal-compliance validator, a definitive document-type classifier, or proof of compliance with the Regulation on Procedures and Principles to be Applied in Official Correspondence. It does not change the UDF XML or infer missing fields. Verify the actual document and its applicable rules before use.
+
 ## Result fields
 
 - `formatId`: the root template's `format_id` attribute, when present.
