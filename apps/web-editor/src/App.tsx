@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
 import { readUdf, writeOriginalUdf, type UdfReadResult } from "@udf-js/reader";
 
 interface LoadedDocument {
@@ -11,7 +11,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
 
-  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
