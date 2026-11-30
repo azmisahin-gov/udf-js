@@ -47,6 +47,7 @@
 - [x] Browser-local UDF file opening and source inspection.
 - [x] Show archive entries, format identifier, and the text pool.
 - [x] Show a readable plain-text view with copy support, table separators, and separate header/footer text.
+- [x] Show heuristic official-letter field groups with confidence and a plain-text fallback.
 - [x] Download the original UDF unchanged.
 - [ ] Rich-text editing and document model adapter.
 - [ ] Page-oriented preview for verified document structures.
