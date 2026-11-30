@@ -199,3 +199,25 @@ All edit offsets refer to the original pool, not the progressively edited result
 The web editor computes a character-level diff for modest text pools and a bounded prefix/suffix edit for larger pools. The source writer remains authoritative: it rejects edits that cannot be safely reconciled with the source ranges. Browser text areas normalize carriage returns, so files whose text pool contains CR characters are read-only in the web editor; callers can still use the API with a carefully constructed edit plan.
 
 This adds safe text-pool editing, not arbitrary structural XML editing. Adding/removing paragraphs, changing table rows/cells, moving images, or changing formatting nodes still requires dedicated source-node operations and is not supported by this API. The original `UdfReadResult` is never mutated. All other ZIP entry payloads are retained as uncompressed bytes, but the ZIP container is recompressed and its metadata is not preserved byte-for-byte.
+
+## Source-preserving body paragraph operations
+
+Two deliberately narrow structural helpers are also available:
+
+```ts
+import { insertUdfParagraph, removeUdfParagraph, readUdf } from "@udf-js/reader";
+
+const source = readUdf(fileBytes);
+
+// Add one plain-text body paragraph at the end of the body (before a footer).
+const withParagraph = insertUdfParagraph(source, "Yeni paragraf");
+
+// Remove the first direct body <paragraph> and its exclusively owned text span.
+const withoutParagraph = removeUdfParagraph(source, 0);
+```
+
+`insertUdfParagraph` appends text plus a paragraph terminator to the shared CDATA pool and adds one direct `<paragraph>` child under `<elements>`. Existing offsets do not move. Pass `afterParagraphIndex` to place the new paragraph immediately after a direct body paragraph. The default placement is before the first direct footer; otherwise it appends at the end of `<elements>`. A single paragraph string cannot contain CR or LF. Alignment is kept as a raw numeric code (default `0`); this helper does not interpret or change the UDF enum.
+
+`removeUdfParagraph` removes a direct body paragraph and deletes its owned text-pool allocation when the paragraph's referenced ranges form one contiguous span. Remaining references are rebased. It refuses to remove text shared by any other XML element, references with gaps, malformed ranges, nested/indirect paragraphs, table rows/cells, or header/footer paragraphs. Empty paragraphs with no text-pool ranges can be removed without changing the pool.
+
+These helpers preserve the original XML outside the targeted paragraph and CDATA/offset values, and retain other ZIP entry payloads. They do not offer general formatting edits, table operations, paragraph reordering, images, conditional header/footer changes, or arbitrary XML-node insertion. The ZIP container is recompressed. Verify the generated file in the target UYAP Editor version before operational use.
