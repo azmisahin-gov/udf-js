@@ -3,6 +3,7 @@ import type {
   DocumentAsset,
   StyleDefinition,
   TextMarks,
+  ParagraphRun,
   UdfDocument
 } from "@udf-js/core";
 import { getXmlChild, getXmlChildren, type XmlElement, type XmlNode } from "@udf-js/xml";
@@ -189,7 +190,7 @@ function mapParagraph(
   path: string
 ): DocumentBlock[] {
   const output: DocumentBlock[] = [];
-  let textRuns: Array<{ type: "text"; text: string; marks?: TextMarks }> = [];
+  let textRuns: ParagraphRun[] = [];
   let hadImage = false;
 
   const flushText = (): void => {
