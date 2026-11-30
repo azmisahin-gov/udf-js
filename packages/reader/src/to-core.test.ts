@@ -94,6 +94,26 @@ describe("convertUdfToDocument", () => {
     });
   });
 
+  it("blocks conversion when the shared text pool is missing", () => {
+    const xml = '<template format_id="1.8">' + pageFormat +
+      '<elements><paragraph><content startOffset="0" length="1"/></paragraph></elements></template>';
+    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+
+    expect(result.document).toBeUndefined();
+    expect(result.issues.some((issue) => issue.code === "TEXT_POOL_MISSING" && issue.severity === "error")).toBe(true);
+  });
+
+  it("reports tab-stop semantics that cannot be represented by the core model", () => {
+    const pool = "A\\tB";
+    const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
+      pageFormat + '<elements><paragraph><content startOffset="0" length="1"/>' +
+      '<tab startOffset="1" length="1"/><content startOffset="2" length="1"/></paragraph></elements></template>';
+    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+
+    expect(result.document).toBeUndefined();
+    expect(result.issues.some((issue) => issue.code === "TAB_STOP_SEMANTICS_NOT_SUPPORTED")).toBe(true);
+  });
+
   it("reports unknown XML and opaque archive entries rather than dropping them silently", () => {
     const xml = '<template format_id="1.8"><content><![CDATA[X\n]]></content>' +
       pageFormat + "<elements><paragraph><content startOffset=\"0\" length=\"2\"/></paragraph></elements>" +
