@@ -471,8 +471,11 @@ export function extractUdfPagePreview(
   if (pages.some((page) => hasUnknownAlignment(page.blocks))) {
     warnings.add("At least one Paragraph Alignment code is unknown and was left at the default left alignment.");
   }
-  if (pool.includes("\uD800") || /[\u{10000}-\u{10FFFF}]/u.test(pool)) {
-    warnings.add("Supplementary Unicode offset behavior is not yet verified; preview ranges may need checking.");
+  if (
+    offsetUnit === "utf16" &&
+    /[\\u{10000}-\\u{10FFFF}]/u.test(sourceTextPool)
+  ) {
+    warnings.add("UTF-16 offset compatibility mode is active while the text pool contains supplementary characters; verify the preview ranges.");
   }
 
   return { pages, header, footer, pageFormat, offsetUnit, warnings: [...warnings] };
