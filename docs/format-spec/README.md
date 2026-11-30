@@ -48,3 +48,14 @@ Only synthetic or fully sanitized files may be committed:
 - optional document metadata without identifying values.
 
 For each fixture, record the official editor version and how the file was created.
+
+## Reader implementation status
+
+The repository now implements a bounded XML parser and a source-preserving UDF reader. It deliberately keeps the generic XML tree and original source instead of translating ambiguous numeric offsets, alignment values, page formats, or page-number tokens into guessed semantics.
+
+- The reader uses only `content.xml` for its XML parse; other archive entries are retained as opaque byte payloads.
+- DTDs, external identifiers, and custom entity declarations are rejected by the XML parser.
+- The ZIP central directory is checked for entry limits, declared expansion size, duplicate names, unsafe paths, encryption, and unsupported compression before extraction.
+- The original archive bytes are retained for a no-edit exact export. This is not a modified-document writer.
+
+See [Reader API and safety model](../reader-api.md) for API usage and exact limitations.
