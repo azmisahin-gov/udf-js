@@ -412,9 +412,9 @@ export default function App() {
       </section>
 
       <section className="notice" role="note">
-        <strong>Önemli:</strong> Dosyalar tarayıcıda işlenir, sunucuya yüklenmez. Kaynak korumalı
-        düzenleme yalnızca desteklenen tek CDATA metin havuzunda, karakter sayısını değiştirmeyen
-        metin değişikliklerini kaydeder. Yapısal düzenleme, metin ekleme ve silme henüz desteklenmez.
+        <strong>Önemli:</strong> Dosyalar tarayıcıda işlenir, sunucuya yüklenmez. Metin
+        ekleme/silme desteklenir; ancak kaynak aralıklarını belirsiz biçimde kesen değişiklikler
+        reddedilir. Paragraf ve tablo XML yapısı bu sürümde değiştirilmez.
       </section>
 
       <section className="panel new-document-panel" aria-label="Yeni UDF belgesi oluştur">
