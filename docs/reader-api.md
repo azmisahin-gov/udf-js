@@ -1,0 +1,61 @@
+# UDF Reader API
+
+The Reader is a source-preserving parser for the ZIP/XML structure currently observed in the supplied UDF 1.8 corpus. It does not yet translate every UDF element into the normalized editor model.
+
+## Read a file
+
+```ts
+import { readUdf, writeOriginalUdf } from "@udf-js/reader";
+
+const input = new Uint8Array(await file.arrayBuffer());
+const result = readUdf(input);
+
+console.log(result.formatId);
+console.log(result.entryInfo);
+console.log(result.contentTextPool);
+
+// Safe no-edit export: returns a copy of the exact original ZIP bytes.
+const original = writeOriginalUdf(result);
+```
+
+## Result fields
+
+- `formatId`: the root template's `format_id` attribute, when present.
+- `contentTextPool`: direct text and CDATA inside the top-level `content` element.
+- `xml`: a generic XML tree for `content.xml`; unknown tags, attributes, comments, and CDATA nodes remain represented.
+- `originalContentXml`: the original decoded UTF-8 XML source.
+- `entries`: copied, opaque payloads for every archive entry, including files the reader does not interpret.
+- `entryInfo`: archive entry names and uncompressed byte sizes.
+- `originalBytes`: a separate copy of the full original UDF archive.
+- `warnings`: non-fatal structural observations such as a missing text-pool element.
+
+XML helper functions are exported from `@udf-js/xml`, including `getXmlChild`, `getXmlChildren`, and `getXmlText`. The XML document stores node source offsets; `serializeXmlDocument` returns the original source without pretty-printing.
+
+## Safety defaults
+
+| Layer | Default limit / behavior |
+| --- | --- |
+| Compressed ZIP input | 25 MiB |
+| Declared total uncompressed ZIP size | 100 MiB |
+| Archive entries | 10,000 |
+| XML source | 20 MiB |
+| XML nodes | 250,000 |
+| XML nesting | 256 levels |
+| ZIP compression | Stored and Deflate |
+| ZIP64 | Rejected |
+| Encrypted entries | Rejected |
+| Duplicate or unsafe paths | Rejected |
+| XML DTD / external entity declarations | Rejected |
+| Custom XML entities | Rejected |
+
+The ZIP central directory is checked before entry extraction. As with any in-process decompressor, callers should still apply their own resource constraints when accepting untrusted files in high-risk environments.
+
+The reader parses `content.xml` only. A `documentproperties.xml` entry is retained as opaque bytes; it is not parsed or resolved. This is intentional because one supplied file contains a Java-properties-style DOCTYPE in that separate metadata entry.
+
+## Exact preservation versus writing
+
+`writeOriginalUdf(result)` returns the original archive bytes unchanged. It is a no-edit preservation path, not a modified-document serializer.
+
+The current evidence does not yet settle UDF text offset units, inclusive/exclusive range boundaries, all page-format units, or enum meanings. Therefore the Reader keeps the XML tree intact instead of mapping ambiguous fields into editable text runs or table layouts.
+
+The Writer package remains a contract only. Do not describe this release as capable of saving modified UDF documents or as fully compatible with all UYAP Editor versions.
