@@ -9,6 +9,8 @@ describe("extractUdfPagePreview", () => {
       "Sayı: 123\n",
       "Konu: Deneme\n",
       "Açıklama metni\n",
+      "Liste A\n",
+      "Liste B\n",
       "Hücre A\n",
       "Hücre B\n",
       "Alt bilgi\n"
@@ -20,18 +22,20 @@ describe("extractUdfPagePreview", () => {
       '<template format_id="1.8">',
       "<content><![CDATA[" + pool + "]]></content>",
       '<properties><pageFormat mediaSizeName="A4" leftMargin="25" paperOrientation="0"/></properties>',
-      "<elements>",
+      '<elements resolver="hvl-default">',
       "<header><paragraph>" + range("T.C.\n") + "</paragraph></header>",
       '<paragraph Alignment="2">' + range("Sayı: 123\n", ' bold="true" size="12" foreground="#112233"') + "</paragraph>",
       "<paragraph>" + range("Konu: Deneme\n") + "</paragraph>",
       "<paragraph>" + range("Açıklama metni\n") + "</paragraph>",
-      '<table tableName="Künye" columnCount="2" border="borderCell" borderWidth="1.5" borderColor="-16777216" borderSpec="15" borderStyle="borderStyle-solid"><row height="18"><cell colspan="2" align="vcenter" fillColor="16711680"><paragraph>' +
+      '<paragraph Numbered="true" NumberType="NUMBER_TYPE_ROMAN_BIG_DOT" ListId="case-list" ListLevel="0">' + range("Liste A\n") + "</paragraph>",
+      '<paragraph Numbered="true" NumberType="NUMBER_TYPE_ROMAN_BIG_DOT" ListId="case-list" ListLevel="0">' + range("Liste B\n") + "</paragraph>",
+      '<table tableName="Künye" columnCount="2" columnSpans="120,180" border="borderCell" borderWidth="1.5" borderColor="-16777216" borderSpec="15" borderStyle="borderStyle-solid"><row height="18"><cell colspan="2" align="vcenter" fillColor="16711680"><paragraph>' +
         range("Hücre A\n") + "</paragraph></cell><cell><paragraph>" +
         range("Hücre B\n") + "</paragraph></cell></row></table>",
       "<page-break/>",
       "<paragraph><image width=\"510\" height=\"271\" imageData=\"not-a-verified-png\"/></paragraph>",
       "<footer><paragraph>" + range("Alt bilgi\n") + "</paragraph></footer>",
-      "</elements><styles/></template>"
+      '</elements><styles><style name="hvl-default" family="Arial" size="10" foreground="-16777216"/></styles></template>'
     ].join("");
 
     const result = readUdf(writeZipContainer({ "content.xml": xml }));
@@ -42,6 +46,11 @@ describe("extractUdfPagePreview", () => {
     expect(preview.footer[0]?.type).toBe("paragraph");
     expect(preview.pageFormat.mediaSizeName).toBe("A4");
     expect(preview.pageFormat.paperOrientation).toBe("0");
+    expect(preview.defaultMarks).toMatchObject({
+      fontFamily: "Arial",
+      fontSizePt: 10,
+      foreground: "#000000"
+    });
 
     const firstPage = preview.pages[0]!;
     const firstParagraph = firstPage.blocks[0];
@@ -52,15 +61,19 @@ describe("extractUdfPagePreview", () => {
       expect(firstParagraph.runs[0]).toMatchObject({
         type: "text",
         text: "Sayı: 123\n",
-        marks: { bold: true, fontSizePt: 12, foreground: "#112233" }
+        marks: { bold: true, fontFamily: "Arial", fontSizePt: 12, foreground: "#112233" }
       });
     }
+
+    const listItems = firstPage.blocks.filter((block) => block.type === "paragraph" && block.listMarker);
+    expect(listItems.map((block) => block.type === "paragraph" ? block.listMarker : undefined)).toEqual(["I. ", "II. "]);
 
     const table = firstPage.blocks.find((block) => block.type === "table");
     expect(table?.type).toBe("table");
     if (table?.type === "table") {
       expect(table.rows[0]?.cells).toHaveLength(2);
       expect(table.rows[0]?.heightPt).toBe(18);
+      expect(table.columnWidthsPt).toEqual([120, 180]);
       expect(table.rows[0]?.cells[0]).toMatchObject({
         colSpan: 2,
         verticalAlign: "middle",
@@ -100,6 +113,24 @@ describe("extractUdfPagePreview", () => {
     expect(extractUdfPagePreview(result, { offsetUnit: "utf16" }).warnings.some((warning) =>
       warning.includes("UTF-16 offset compatibility")
     )).toBe(true);
+  });
+
+  it("maps common bullet styles and resets anonymous numbering", () => {
+    const pool = "Bir\nİki\nMadde\nÜç\n";
+    const range = (value: string) =>
+      '<content startOffset="' + pool.indexOf(value) + '" length="' + value.length + '"/>';
+    const xml = '<template><content><![CDATA[' + pool + ']]></content><elements>' +
+      '<paragraph Numbered="true" NumberType="NUMBER_TYPE_NUMBER_DOT">' + range("Bir\n") + '</paragraph>' +
+      '<paragraph Numbered="true" NumberType="NUMBER_TYPE_NUMBER_DOT">' + range("İki\n") + '</paragraph>' +
+      '<paragraph Bulleted="true" BulletType="BULLET_TYPE_DIAMOND">' + range("Madde\n") + '</paragraph>' +
+      '<paragraph Numbered="true" NumberType="NUMBER_TYPE_NUMBER_DOT">' + range("Üç\n") + '</paragraph>' +
+      '</elements></template>';
+    const result = readUdf(writeZipContainer({ "content.xml": xml }));
+    const preview = extractUdfPagePreview(result);
+    const markers = preview.pages[0]?.blocks
+      .filter((block) => block.type === "paragraph")
+      .map((block) => block.type === "paragraph" ? block.listMarker : undefined);
+    expect(markers).toEqual(["1. ", "2. ", "◆ ", "1. "]);
   });
 
   it("keeps nested tables inside their parent cell", () => {
