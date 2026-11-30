@@ -414,8 +414,9 @@ function createPageGeometry(
 
 /**
  * Creates a conservative page preview model from observed UDF XML structures.
- * Source attributes are retained; unresolved page units, orientation codes,
- * alignment codes, line spacing and table span semantics are not guessed.
+ * Source attributes are retained. The common A4/orientation/alignment codes
+ * and point-based spacing are interpreted for preview; unrecognized values
+ * remain raw and produce warnings. This is not a normative UDF schema.
  */
 export function extractUdfPagePreview(
   document: UdfReadResult,
