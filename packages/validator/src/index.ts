@@ -70,7 +70,7 @@ export function validateDocumentModel(document: UdfDocument): ValidationResult {
               severity: "error",
               path: blockPath + ".runs[" + runIndex + "]"
             });
-          } else if (run.type === "tab" && run.text !== "\\t") {
+          } else if (run.type === "tab" && run.text !== "\t") {
             issues.push({
               code: "TAB_RUN_INVALID",
               message: "A tab run must contain exactly one tab character.",
