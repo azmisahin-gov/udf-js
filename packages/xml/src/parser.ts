@@ -89,7 +89,7 @@ export function decodeXmlEntities(value: string): string {
     const semicolon = value.indexOf(";", ampersand + 1);
     if (semicolon < 0) throw new SyntaxError("Unterminated XML entity reference.");
     const entity = value.slice(ampersand + 1, semicolon);
-    let decoded: string | undefined = PREDEFINED_ENTITIES[entity];
+    let decoded: string | undefined = Object.hasOwn(PREDEFINED_ENTITIES, entity) ? PREDEFINED_ENTITIES[entity] : undefined;
 
     if (decoded === undefined && (entity.startsWith("#x") || entity.startsWith("#X"))) {
       const digits = entity.slice(2);
@@ -244,7 +244,7 @@ export function parseXml(source: string, options: ParseXmlOptions = {}): XmlDocu
     const parsedName = readName(source, position);
     const name = parsedName.name;
     position = parsedName.next;
-    const attributes: Record<string, string> = {};
+    const attributes = Object.create(null) as Record<string, string>;
     let selfClosing = false;
 
     while (position < source.length) {
