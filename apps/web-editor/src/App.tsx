@@ -62,6 +62,10 @@ function renderPreviewInline(run: UdfPreviewInline, key: string): ReactNode {
     );
   }
 
+  if (run.type === "tab") {
+    return <span key={key} className="udf-preview-tab" style={{ whiteSpace: "pre" }}>{run.text}</span>;
+  }
+
   const style: CSSProperties = {};
   if (run.marks.fontFamily) style.fontFamily = run.marks.fontFamily;
   if (run.marks.fontSizePt) style.fontSize = `${run.marks.fontSizePt}pt`;
@@ -462,9 +466,14 @@ export default function App() {
                       fontStyle: pagePreview.defaultMarks.italic ? "italic" : undefined
                     }}
                   >
-                    {pagePreview.header.length > 0 && (
+                    {(pagePreview.header.length > 0 || Object.keys(pagePreview.headerAttributes).length > 0) && (
                       <header className="udf-page-header">
                         {renderPreviewBlocks(pagePreview.header, `page-${index}-header`)}
+                        {pagePreview.headerAttributes["pageNumber-spec"] && (
+                          <span className="udf-preview-page-field" data-spec={pagePreview.headerAttributes["pageNumber-spec"]}>
+                            {pagePreview.headerAttributes["pageNumber-foreStr"] ?? ""}[Sayfa numarası]{pagePreview.headerAttributes["pageNumber-afterStr"] ?? ""}
+                          </span>
+                        )}
                       </header>
                     )}
                     <div className="udf-page-body">
@@ -472,9 +481,14 @@ export default function App() {
                         ? renderPreviewBlocks(page.blocks, `page-${index}-body`)
                         : <p className="udf-page-empty">Bu sayfada görüntülenecek içerik bulunmuyor.</p>}
                     </div>
-                    {pagePreview.footer.length > 0 && (
+                    {(pagePreview.footer.length > 0 || Object.keys(pagePreview.footerAttributes).length > 0) && (
                       <footer className="udf-page-footer">
                         {renderPreviewBlocks(pagePreview.footer, `page-${index}-footer`)}
+                        {pagePreview.footerAttributes["pageNumber-spec"] && (
+                          <span className="udf-preview-page-field" data-spec={pagePreview.footerAttributes["pageNumber-spec"]}>
+                            {pagePreview.footerAttributes["pageNumber-foreStr"] ?? ""}[Sayfa numarası]{pagePreview.footerAttributes["pageNumber-afterStr"] ?? ""}
+                          </span>
+                        )}
                       </footer>
                     )}
                     <span className="udf-preview-page-index">Önizleme {index + 1}</span>
