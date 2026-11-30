@@ -98,6 +98,19 @@ function imageAsset(
   }
 
   const payload = match[2]!;
+  if (
+    payload.length % 4 !== 0 ||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(payload)
+  ) {
+    issues.push({
+      code: "IMAGE_BASE64_INVALID",
+      severity: "warning",
+      path,
+      message: "Görsel base64 verisi geçerli bir kodlama değil; görsel modele aktarılmadı."
+    });
+    return undefined;
+  }
+
   if (payload.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4) {
     issues.push({
       code: "IMAGE_TOO_LARGE",
@@ -420,6 +433,15 @@ function auditElement(
     }
   }
 
+  if (element.name === "tab") {
+    addIssue(issues, seen, {
+      code: "TAB_STOP_SEMANTICS_NOT_SUPPORTED",
+      severity: "warning",
+      path,
+      message: "Sekme karakteri metin olarak alınabilir; sekme durağı ve hizalama semantiği çekirdek modele aktarılamıyor."
+    });
+  }
+
   if (element.name === "header" || element.name === "footer") {
     const hasContent = getXmlChildren(element).length > 0 || Boolean(element.attributes["pageNumber-spec"]);
     if (hasContent) {
@@ -543,6 +565,25 @@ export function convertUdfToDocument(
     path: "/template/elements",
     message
   }));
+
+  const textPoolElement = getXmlChild(source.xml.root, "content");
+  if (!textPoolElement) {
+    addIssue(issues, seen, {
+      code: "TEXT_POOL_MISSING",
+      severity: "error",
+      path: "/template/content",
+      message: "Kaynak metin havuzu bulunamadı; metin aralıkları güvenilir biçimde çözülemez."
+    });
+  }
+
+  if (!source.formatId) {
+    addIssue(issues, seen, {
+      code: "FORMAT_ID_ASSUMED",
+      severity: "warning",
+      path: "/template.@format_id",
+      message: "Kaynak format_id özniteliği eksik; türetilen modelde 1.8 varsayılacak."
+    });
+  }
 
   const elements = getXmlChild(source.xml.root, "elements");
   if (!elements) {
