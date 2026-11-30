@@ -1,5 +1,11 @@
-import { useState, type ChangeEvent } from "react";
-import { readUdf, writeOriginalUdf, type UdfReadResult } from "@udf-js/reader";
+import { useMemo, useState, type ChangeEvent } from "react";
+import {
+  extractUdfPlainText,
+  readUdf,
+  writeOriginalUdf,
+  type UdfPlainTextResult,
+  type UdfReadResult
+} from "@udf-js/reader";
 
 interface LoadedDocument {
   name: string;
@@ -10,6 +16,12 @@ export default function App() {
   const [loaded, setLoaded] = useState<LoadedDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+
+  const plainText: UdfPlainTextResult | null = useMemo(
+    () => loaded ? extractUdfPlainText(loaded.result) : null,
+    [loaded]
+  );
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -19,6 +31,7 @@ export default function App() {
     setReading(true);
     setError(null);
     setLoaded(null);
+    setCopyStatus(null);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const result = readUdf(bytes);
@@ -49,6 +62,17 @@ export default function App() {
     URL.revokeObjectURL(url);
   }
 
+  async function copyPlainText() {
+    const value = plainText?.text;
+    if (!value) return;
+    try {
+      await window.navigator.clipboard.writeText(value);
+      setCopyStatus("Düz metin panoya kopyalandı.");
+    } catch {
+      setCopyStatus("Tarayıcı panoya kopyalamaya izin vermedi; metni seçip kopyalayabilirsiniz.");
+    }
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -56,7 +80,7 @@ export default function App() {
           <span className="brand-mark">U</span>
           <span>UDF-JS</span>
         </a>
-        <span className="topbar-caption">UDF Reader · File Inspector</span>
+        <span className="topbar-caption">UDF Reader · Plain Text Preview</span>
         <a className="home-link" href="../">Proje sayfası</a>
       </header>
 
@@ -65,16 +89,16 @@ export default function App() {
           <p className="eyebrow">YEREL DOSYA İNCELEME</p>
           <h1>UDF Belge Okuyucu</h1>
           <p className="lead">
-            UDF arşivini tarayıcıda açın; XML yapısını, metin havuzunu ve dosya girişlerini inceleyin.
-            Dosyanız herhangi bir sunucuya gönderilmez.
+            UDF dosyasını tarayıcıda açın. Paragraflar ve tablolar okunabilir düz metin olarak
+            sıralanır; kaynak XML ayrıca korunur ve incelenebilir.
           </p>
         </div>
         <span className="status">Reader · Deneysel</span>
       </section>
 
       <section className="notice" role="note">
-        <strong>Önemli:</strong> Bu sürüm dosyayı okur ve özgün baytları değiştirmeden indirebilir.
-        Henüz içerik düzenleyip UDF olarak yeniden yazmaz; resmî UYAP Editör uyumluluğu veya hukuki evrak üretimi garantisi vermez.
+        <strong>Önemli:</strong> Dosya tarayıcıda işlenir, sunucuya yüklenmez. Bu sürüm metni çıkarır
+        ve özgün dosyayı aynen indirebilir; içerik düzenleyip UDF olarak yeniden yazmaz.
       </section>
 
       <section className="reader-toolbar" aria-label="Dosya işlemleri">
@@ -110,6 +134,28 @@ export default function App() {
           {loaded.result.warnings.map((warning) => (
             <section className="warning-banner" role="status" key={warning}>{warning}</section>
           ))}
+          {plainText?.warnings.map((warning) => (
+            <section className="warning-banner" role="status" key={warning}>{warning}</section>
+          ))}
+
+          <section className="panel plain-text-panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Düzenli düz metin</h2>
+                <p>Paragraf sırası korunur; tablo hücreleri ayraçlarla gösterilir.</p>
+              </div>
+              <div className="plain-text-actions">
+                <span className="panel-tag">TEXT</span>
+                <button type="button" className="copy-button" onClick={copyPlainText} disabled={!plainText?.text}>
+                  Metni kopyala
+                </button>
+              </div>
+            </div>
+            {copyStatus && <p className="copy-status" role="status">{copyStatus}</p>}
+            <pre className="plain-text-preview">
+              {plainText?.text || "Bu belgede görüntülenecek bir metin bulunamadı. Kaynak XML bölümünden içeriği kontrol edebilirsiniz."}
+            </pre>
+          </section>
 
           <section className="workspace reader-workspace">
             <div className="panel">
@@ -127,28 +173,28 @@ export default function App() {
               </ul>
             </div>
 
-            <div className="panel">
-              <div className="panel-heading">
-                <div><h2>Metin havuzu</h2><p>content.xml içindeki CDATA/metin içeriği.</p></div>
+            <details className="panel source-details">
+              <summary>
+                <span><strong>Ham metin havuzu</strong><small>Offset ve uzunlukların referans verdiği kaynak metin.</small></span>
                 <span className="panel-tag">CONTENT</span>
-              </div>
-              <pre className="source-preview">{loaded.result.contentTextPool ?? "Bu belgede üst düzey content metin havuzu bulunamadı."}</pre>
-            </div>
+              </summary>
+              <pre className="source-preview">{loaded.result.contentTextPool ?? "Metin havuzu bulunamadı."}</pre>
+            </details>
           </section>
 
-          <section className="panel xml-panel">
-            <div className="panel-heading">
-              <div><h2>Özgün content.xml</h2><p>Okunurken biçimlendirilmeden korunan XML kaynağı.</p></div>
+          <details className="panel xml-panel source-details">
+            <summary>
+              <span><strong>Özgün content.xml</strong><small>Kaynak XML, değiştirilmeden saklanır.</small></span>
               <span className="panel-tag">SOURCE</span>
-            </div>
+            </summary>
             <pre className="source-preview xml-source">{loaded.result.originalContentXml}</pre>
-          </section>
+          </details>
         </>
       ) : (
         <section className="empty-state">
           <div className="empty-icon">UDF</div>
           <h2>İncelemek için bir UDF dosyası seçin</h2>
-          <p>İçerik bu tarayıcı oturumunda işlenir. Dosyanın özgün ZIP baytları bellekte tutulur ve istenirse aynen indirilebilir.</p>
+          <p>Dosya bu tarayıcı oturumunda işlenir. Arşivin özgün baytları bellekte tutulur ve istenirse aynen indirilebilir.</p>
         </section>
       )}
 
