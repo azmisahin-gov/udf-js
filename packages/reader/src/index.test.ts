@@ -83,6 +83,16 @@ describe("extractUdfPlainText", () => {
     expect(extractUdfPlainText(result, { includeHeadersAndFooters: false }).text).toBe("Gövde");
   });
 
+  it("uses Unicode code-point offsets for supplementary characters", () => {
+    const pool = "A😀B";
+    const xml = '<template><content><![CDATA[' + pool + ']]></content><elements>' +
+      '<paragraph><content startOffset="2" length="1"/></paragraph>' +
+      '</elements></template>';
+    const result = readUdf(writeZipContainer({ "content.xml": xml }));
+    expect(extractUdfPlainText(result).text).toBe("B");
+    expect(extractUdfPlainText(result, { offsetUnit: "utf16" }).warnings.length).toBeGreaterThan(0);
+  });
+
   it("reports ranges outside the text pool instead of crashing", () => {
     const xml = '<template><content><![CDATA[Az]]></content><elements><paragraph>' +
       '<content startOffset="4" length="12"/></paragraph></elements></template>';
