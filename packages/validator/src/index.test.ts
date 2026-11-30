@@ -37,4 +37,29 @@ describe("validateDocumentModel", () => {
 
     expect(validateDocumentModel(document)).toMatchObject({ valid: true, issues: [] });
   });
+
+  it("rejects malformed tab runs, tab stops and edge border settings", () => {
+    const document = createDocument();
+    document.blocks.push({
+      type: "paragraph",
+      runs: [{ type: "tab", text: "not-a-tab" as "\t" }],
+      tabStops: [{ position: -1, alignmentCode: 99, leaderCode: 0 }]
+    });
+    document.blocks.push({
+      type: "table",
+      rows: [{
+        cells: [{
+          blocks: [],
+          borders: { top: { width: 30, style: "unknown" as "solid", color: "#000000" } }
+        }]
+      }]
+    });
+
+    const result = validateDocumentModel(document);
+    expect(result.valid).toBe(false);
+    expect(result.issues.some((issue) => issue.code === "TAB_RUN_INVALID")).toBe(true);
+    expect(result.issues.some((issue) => issue.code === "PARAGRAPH_TAB_STOP_INVALID")).toBe(true);
+    expect(result.issues.some((issue) => issue.code === "TABLE_CELL_EDGE_BORDER_INVALID")).toBe(true);
+  });
+
 });
