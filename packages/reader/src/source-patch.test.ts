@@ -79,6 +79,16 @@ describe("source-aware text-pool patches and rebasing", () => {
     expect(readUdf(patched).contentTextPool).toBe("A😎B");
   });
 
+  it("keeps equal-length patch compatibility for pools with no range references", () => {
+    const source = readUdf(writeZipContainer({
+      "content.xml": "<template><content><![CDATA[text]]></content></template>"
+    }));
+    const output = writeUdfTextPoolPatches(source, [
+      { startOffset: 0, length: 4, text: "word" }
+    ]);
+    expect(readUdf(output).contentTextPool).toBe("word");
+  });
+
   it("returns the byte-identical original archive when there are no patches", () => {
     const original = writeZipContainer({
       "content.xml": "<template><content><![CDATA[text]]></content></template>",
@@ -179,6 +189,14 @@ describe("source-aware text-pool patches and rebasing", () => {
     expect(() => writeUdfTextPoolEdits(source, [
       { startOffset: 20, deleteLength: 0, text: "x" }
     ])).toThrow(/beyond/u);
+    const gapSource = makeSource(
+      "aa__bb",
+      '<paragraph><content startOffset="0" length="2"/></paragraph>' +
+      '<paragraph><content startOffset="4" length="2"/></paragraph>'
+    );
+    expect(() => writeUdfTextPoolEdits(gapSource, [
+      { startOffset: 3, deleteLength: 0, text: "x" }
+    ])).toThrow(/not be covered/u);
   });
 
   it("rejects incomplete and malformed offset references before editing", () => {
