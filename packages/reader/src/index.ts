@@ -52,7 +52,7 @@ export function readUdf(input: Uint8Array, options: UdfReaderOptions = {}): UdfR
   const warnings: string[] = [];
   if (!contentNode) warnings.push("The template has no top-level content text-pool element.");
 
-  const entries: Record<string, Uint8Array> = {};
+  const entries = Object.create(null) as Record<string, Uint8Array>;
   const entryInfo = Object.entries(archiveEntries)
     .map(([path, data]) => {
       entries[path] = new Uint8Array(data);
