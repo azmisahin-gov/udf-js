@@ -37,7 +37,7 @@ The extractor reports invalid or out-of-range offsets instead of throwing. By de
 
 ## Guarded conversion to the core model
 
-`convertUdfToDocument(result)` maps the supported subset of the source preview into `UdfDocument`: common A4 page geometry including header/footer offsets, page header/footer blocks, paragraph alignment/indentation/spacing, rich text marks, page breaks, recursive tables with column widths, row heights, cell spans/alignment/fills/borders, and embedded PNG/JPEG/GIF assets.
+`convertUdfToDocument(result)` maps the supported subset of the source preview into `UdfDocument`: common A4 page geometry including header/footer offsets, page header/footer blocks, paragraph alignment/indentation/spacing and raw TabSet codes, explicit tab runs, rich text marks, page breaks, recursive tables with column widths, row heights, cell spans/alignment/fills/per-edge borders, raw header/footer attributes including page-number settings, and embedded PNG/JPEG/GIF assets.
 
 The default call is deliberately conservative. If the converter detects a structure or property that the core model cannot represent, it returns an `issues` list and does not return `document`. Review the paths and messages, then explicitly opt in to a lossy normalized copy only when that is acceptable:
 
@@ -59,7 +59,7 @@ if (approved.document) {
 }
 ```
 
-`allowLossy: true` is an explicit acknowledgement, not a declaration that the conversion is safe for legal or operational use. Issues cover examples such as dynamic page fields, tab-stop alignment semantics, list markers, inline-image placement, heterogeneous per-edge table borders, unknown XML nodes/attributes, approximated page settings, and opaque archive entries outside `content.xml`. Header/footer content, paragraph spacing/indentation, common text marks, table column widths, row heights and uniform cell border/fill formatting are now represented. Blocking structural errors still prevent a model from being returned.
+`allowLossy: true` is an explicit acknowledgement, not a declaration that the conversion is safe for legal or operational use. Issues cover examples such as invalid or unrecognized TabSet values, list markers, inline-image placement, multiple conditional header/footer sections, unknown XML nodes/attributes, approximated page settings, and opaque archive entries outside `content.xml`. Literal tab nodes, numeric tab-stop codes, raw page-number settings, page sections, paragraph spacing/indentation, common text marks, table column widths, row heights, cell fills, alignment and independent border edges are represented in the normalized model. The renderer shows page-number placeholders only; it does not calculate page counts. Blocking structural errors still prevent a model from being returned.
 
 The result always reports `lossless: false`. The original `UdfReadResult` remains unchanged and retains the exact source bytes. Use `writeOriginalUdf(source)` for exact no-edit preservation. Do not replace it with a Writer output unless the lossy issue list has been reviewed and the resulting file has been separately verified in the official editor.
 
@@ -145,4 +145,4 @@ The reader parses `content.xml` only. A `documentproperties.xml` entry is retain
 
 The current evidence does not yet settle UDF text offset units, inclusive/exclusive range boundaries, all page-format units, or enum meanings. Therefore the Reader keeps the XML tree intact instead of mapping ambiguous fields into editable text runs or table layouts.
 
-The Writer can serialize supported normalized A4 documents, but it cannot re-emit the original source tree or unknown archive entries. The guarded adapter is not a lossless editing bridge, and no claim is made that output will work in every UYAP Editor version.
+The Writer can serialize supported normalized A4 documents, including raw page-number attributes and TabSet codes, but it cannot re-emit the original source tree or unknown archive entries. It rejects independently styled cell borders when the UDF cell schema's shared border style and edge mask cannot represent them. The guarded adapter is not a lossless editing bridge, and no claim is made that output will work in every UYAP Editor version.
