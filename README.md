@@ -1,35 +1,33 @@
 # UDF-JS
 
-A TypeScript toolkit for inspecting, reading, creating, validating, and rendering UDF documents, with a browser-based editor built on the same document model.
+A TypeScript toolkit for inspecting and reading UDF documents, with a browser-based local file inspector. The project is evidence-driven: structures not confirmed against representative UYAP Editor output are preserved as source data rather than guessed.
 
-> **Status: early development.** The repository currently contains the project foundation. UDF 1.8 compatibility is being documented and verified against real documents. Do not assume complete compatibility or use this project for legal filing workflows yet.
+> **Status: experimental reader.** The repository now contains a source-preserving UDF ZIP/XML reader and browser inspector. It does not yet edit and reserialize documents. Do not use it as a replacement for UYAP Editor or for producing legal filings.
 
-## Project goals
+## Current capabilities
 
-- Provide a reusable, runtime-neutral document model.
-- Read and write UDF containers without coupling the SDK to a UI framework.
-- Preserve unknown XML structures where possible to avoid silent data loss.
-- Build a browser editor that uses the same SDK as third-party applications.
-- Verify compatibility with the UYAP Document Editor using sanitized fixtures and round-trip tests.
+- Read ZIP-based UDF candidates and inspect their archive entries.
+- Preflight ZIP central-directory metadata, archive entry count, declared expansion size, duplicate paths, encryption flags, compression methods, and unsafe paths before extraction.
+- Parse `content.xml` without resolving DTDs, external resources, or custom entities.
+- Preserve the original XML source, node order, attributes, comments, CDATA, and unknown element trees.
+- Keep the complete original UDF byte array and download it unchanged through the browser inspector.
+- Process files locally in the browser; the editor does not upload their contents.
 
-## Repository layout
+## Packages and applications
 
-- `apps/web-editor` — browser-based document editor.
-- `apps/playground` — SDK examples and manual experiments.
-- `apps/docs` — project documentation site.
-- `packages/core` — document model and core types.
-- `packages/xml` — XML parsing and serialization helpers.
-- `packages/container` — UDF ZIP/container handling.
-- `packages/reader` — UDF-to-document reader.
-- `packages/writer` — document-to-UDF writer.
-- `packages/validator` — structural and compatibility validation.
-- `packages/renderer` — HTML rendering.
-- `packages/editor-adapter` — editor/document-model adapter.
-- `tests/fixtures` — sanitized test documents only.
+- `packages/core` — runtime-neutral document model and primitives.
+- `packages/xml` — source-preserving, bounded XML parser and helpers.
+- `packages/container` — ZIP preflight, extraction and archive writing primitives.
+- `packages/reader` — source-preserving UDF reader.
+- `packages/writer` — future semantic UDF serializer contract; not implemented.
+- `packages/validator` — normalized document model validation.
+- `packages/renderer` — HTML rendering for the normalized model.
+- `apps/web-editor` — browser-based UDF file inspector.
+- `docs/format-spec` — observed format structures, sample inventory, and official reference sources.
 
-## Development
+## Quick start
 
-Requirements: Node.js 22 or later and pnpm 9 or later.
+Requirements: Node.js 22 or later and pnpm 10 or later.
 
 ```bash
 corepack enable
@@ -40,15 +38,39 @@ pnpm typecheck
 pnpm build
 ```
 
-## Compatibility policy
+Open the web inspector at `/editor/`, select a local `.udf` file, review its archive entries and `content.xml`, and download the original file unchanged.
 
-The XML sample currently available in the project discussion establishes only a small part of the document structure. Container layout, offsets, tables, images, headers, footers, and other element encodings must be verified with representative files produced by the official editor.
+## SDK example
 
-Never commit confidential, personal, or unredacted legal documents. Use synthetic or fully sanitized fixtures.
+```ts
+import { readUdf, writeOriginalUdf } from "@udf-js/reader";
 
-## GitHub Pages
+const bytes = new Uint8Array(await file.arrayBuffer());
+const document = readUdf(bytes);
 
-The documentation and editor are intended to be published from this repository by GitHub Actions. The Pages workflow will build the static site and publish the generated artifact.
+console.log(document.formatId);
+console.log(document.entryInfo);
+console.log(document.contentTextPool);
+
+// This is a no-edit preservation export. It does not serialize changed content.
+const originalBytes = writeOriginalUdf(document);
+```
+
+## Important compatibility boundary
+
+The supplied ten-file corpus demonstrates UDF 1.8 templates, shared text pools, offsets, paragraphs, tables, nested tables, images, headers/footers, page breaks, styles, and optional metadata. It does not establish every offset unit, enum meaning, measurement unit, or editor-version variant. The Reader therefore exposes a generic XML tree and original source instead of flattening structures into an incomplete editor model.
+
+The Writer does not yet generate modified UDF files. Exact no-edit preservation is supported; semantic write/round-trip compatibility is not.
+
+Never commit confidential, personal, or unredacted legal documents. Public fixtures must be synthetic or fully sanitized.
+
+## Documentation
+
+- [Reader API and safety model](docs/reader-api.md)
+- [Observed UDF 1.8 structures](docs/format-spec/observed-structures.md)
+- [Supplied sample inventory](docs/format-spec/sample-inventory.md)
+- [Official form examples versus correspondence rules](docs/format-spec/official-template-sources.md)
+- [Development roadmap](docs/development-roadmap.md)
 
 ## License
 
