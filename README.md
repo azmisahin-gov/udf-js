@@ -1,8 +1,8 @@
 # UDF-JS
 
-A TypeScript toolkit for inspecting and reading UDF documents, with a browser-based local file inspector. The project is evidence-driven: structures not confirmed against representative UYAP Editor output are preserved as source data rather than guessed.
+A TypeScript toolkit for inspecting, reading, and experimentally creating UDF documents, with a browser-based local file inspector. The project is evidence-driven: structures not confirmed against representative UYAP Editor output are preserved as source data rather than guessed.
 
-> **Status: experimental reader.** The repository now contains a source-preserving UDF ZIP/XML reader and browser inspector. It does not yet edit and reserialize documents. Do not use it as a replacement for UYAP Editor or for producing legal filings.
+> **Status: experimental reader and writer.** The repository contains a source-preserving UDF ZIP/XML reader, a browser inspector, and an initial writer for creating new normalized A4 UDF documents. The Writer does not yet edit existing UDF files losslessly or guarantee UYAP Editor compatibility. Do not use it as a replacement for UYAP Editor.
 
 ## Current capabilities
 
@@ -10,6 +10,7 @@ A TypeScript toolkit for inspecting and reading UDF documents, with a browser-ba
 - Extract readable plain text in document order, with paragraph breaks, table-cell separators, and separate header/footer sections.
 - Group likely Turkish official-letter fields (such as number, subject, recipient, reference, signature, attachments, and distribution) with explicit heuristic confidence and a plain-text fallback.
 - Build an approximate, source-aware page preview with page breaks, headers/footers, resolver-selected base styles, recursive tables, common lists, ARGB colors, and PNG/JPEG/GIF image previews.
+- Create new UDF 1.8 ZIP files from the normalized core model, with A4 page settings, paragraph marks, recursive tables, page breaks, and PNG/JPEG/GIF assets. Unsupported page sizes and unknown XML extensions are rejected by default.
 - Preflight ZIP central-directory metadata, archive entry count, declared expansion size, duplicate paths, encryption flags, compression methods, and unsafe paths before extraction.
 - Parse `content.xml` without resolving DTDs, external resources, or custom entities.
 - Preserve the original XML source, node order, attributes, comments, CDATA, and unknown element trees.
@@ -22,7 +23,7 @@ A TypeScript toolkit for inspecting and reading UDF documents, with a browser-ba
 - `packages/xml` — source-preserving, bounded XML parser and helpers.
 - `packages/container` — ZIP preflight, extraction and archive writing primitives.
 - `packages/reader` — source-preserving UDF reader.
-- `packages/writer` — future semantic UDF serializer contract; not implemented.
+- `packages/writer` — experimental UDF 1.8 XML/ZIP serializer for supported normalized structures.
 - `packages/validator` — normalized document model validation.
 - `packages/renderer` — HTML rendering for the normalized model.
 - `apps/web-editor` — browser-based UDF file inspector.
@@ -43,7 +44,7 @@ pnpm build
 
 Open the web inspector at `/editor/`, select a local `.udf` file, review its archive entries and `content.xml`, and download the original file unchanged.
 
-## SDK example
+## Reader SDK example
 
 ```ts
 import { extractUdfPlainText, readUdf, writeOriginalUdf } from "@udf-js/reader";
@@ -60,17 +61,31 @@ console.log(extractUdfPlainText(document).text);
 const originalBytes = writeOriginalUdf(document);
 ```
 
+## Writer SDK example
+
+```ts
+import { createDocument, addParagraph } from "@udf-js/core";
+import { writeUdf } from "@udf-js/writer";
+
+const draft = createDocument();
+addParagraph(draft, "T.C.", { alignment: "center" });
+addParagraph(draft, "Yeni belge metni");
+
+const udfBytes = await writeUdf(draft);
+```
+
 ## Important compatibility boundary
 
 The supplied ten-file corpus demonstrates UDF 1.8 templates, shared text pools, offsets, paragraphs, tables, nested tables, images, headers/footers, page breaks, styles, and optional metadata. It does not establish every offset unit, enum meaning, measurement unit, or editor-version variant. The Reader therefore exposes a generic XML tree and original source instead of flattening structures into an incomplete editor model.
 
-The Writer does not yet generate modified UDF files. Exact no-edit preservation is supported; semantic write/round-trip compatibility is not. The page preview maps common A4/orientation/alignment values, point-like margins and spacing, resolver-selected base styles, common list markers, table fills/borders/spans/column widths, and PNG/JPEG/GIF image previews. Unknown page sizes use an A4 fallback; exact pagination, tab stops, page-number fields, and full UYAP Editor equivalence remain unverified.
+The Writer can create new UDF 1.8 archives from the normalized core model, but it is not yet a source-preserving edit operation for uploaded files. It rejects unknown XML extensions by default, supports A4 only, and does not model headers/footers, page-number fields, tab stops, or every table/text property. Semantic read/edit/write round-trip compatibility and official UYAP Editor interoperability remain unverified. The page preview is approximate; exact pagination and full UYAP Editor equivalence remain unverified.
 
 Never commit confidential, personal, or unredacted legal documents. Public fixtures must be synthetic or fully sanitized.
 
 ## Documentation
 
 - [Reader API and safety model](docs/reader-api.md)
+- [Experimental Writer API and supported mappings](docs/writer-api.md)
 - [Observed UDF 1.8 structures](docs/format-spec/observed-structures.md)
 - [Supplied sample inventory](docs/format-spec/sample-inventory.md)
 - [Official form examples versus correspondence rules](docs/format-spec/official-template-sources.md)
