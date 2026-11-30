@@ -35,7 +35,7 @@ describe("source-aware text-pool patches", () => {
 
     const patched = writeUdfTextPoolPatches(source, [
       { startOffset: 0, length: 6, text: "Bölüm!" },
-      { startOffset: 7, length: 2, text: "🌟" }
+      { startOffset: 7, length: 1, text: "🌟" }
     ]);
     const entries = readZipContainer(patched);
     const patchedXml = decodeUtf8(entries["content.xml"]!);
