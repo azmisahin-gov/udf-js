@@ -39,9 +39,11 @@ In a browser, the returned Uint8Array can be wrapped in an application/octet-str
 | A4 page, margins and header/footer offsets in points, portrait/landscape | properties/pageFormat |
 | Paragraph alignment | Alignment (0 left, 1 center, 2 right, 3 justify) |
 | Text runs and supported marks | Shared text pool ranges and family, size, bold, italic, underline, strikethrough, subscript, superscript, foreground and background |
-| Paragraph indentation, line spacing, space before/after | Paragraph attributes (LeftIndent, RightIndent, FirstLineIndent, LineSpacing, SpaceAbove, SpaceBelow) |
+| Paragraph indentation, line spacing, space before/after and TabSet codes | Paragraph attributes (LeftIndent, RightIndent, FirstLineIndent, LineSpacing, SpaceAbove, SpaceBelow, TabSet) |
+| Explicit tab run | `<tab startOffset length>` range in the shared text pool |
+| Raw header/footer attributes, including page-number settings | Attributes on `<header>` / `<footer>`; values are escaped and written unchanged |
 | Page header/footer blocks | elements/header and elements/footer |
-| Recursive tables, column widths, row heights, cell spans, vertical alignment, fill and border | table, row, cell and observed column/border attributes |
+| Recursive tables, column widths, row heights, cell spans, vertical alignment, fill and shared border masks | table, row, cell and observed column/border attributes |
 | Page breaks | page-break |
 | PNG, JPEG, GIF assets | Embedded imageData base64 image nodes |
 
@@ -57,10 +59,12 @@ The Writer computes startOffset and length in Unicode code points, not UTF-8 byt
 ## Explicit limitations and refusal behavior
 
 - Only A4 (mediaSizeName="1") is mapped at this time. Other page sizes and non-point page settings are rejected instead of guessed.
-- Dynamic page-number fields and tab-stop alignment semantics remain outside the normalized model. Heterogeneous per-edge table border styles are not represented; a cell currently has one border style and an edge mask.
+- Tab-stop positions and the numeric alignment/leader codes are modeled and serialized as raw values. Their enum meanings are not normalized because independent technical references differ. `<tab>` nodes are represented as explicit tab characters.
+- Page-number section attributes such as `pageNumber-spec`, font settings and prefix/suffix text are preserved verbatim. The HTML renderer displays a placeholder; the Writer does not calculate page numbers or total-page counts.
+- The core model and HTML renderer support independently styled cell edges. The Writer combines edges only when width, style and color match; it rejects heterogeneous edge styles because the observed UDF cell representation carries one shared style and a `borderSpec` bit mask.
 - Only PNG, JPEG, and GIF image assets are embedded. The binary signature must agree with mediaType.
 - Unknown XML extensions are rejected by default because the Writer cannot safely infer where to relocate them. Set preserveUnknownXml: false only when intentionally creating a new output without those extensions. This option does not preserve them.
-- writeUdf writes a new normalized document. It is not a source-preserving edit operation for a UdfReadResult. The guarded Reader adapter can now carry modeled headers/footers and rich paragraph/table formatting, but unknown XML and opaque archive entries still prevent lossless reserialization.
+- `writeUdf` writes a new normalized document. It is not a source-preserving edit operation for a `UdfReadResult`. The guarded Reader adapter carries modeled headers/footers and rich paragraph/table formatting, but unknown XML and opaque archive entries still prevent lossless reserialization.
 
 ## Compatibility status
 
