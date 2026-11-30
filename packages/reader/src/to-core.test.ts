@@ -85,7 +85,12 @@ describe("convertUdfToDocument", () => {
         colSpan: 1,
         verticalAlign: "middle",
         backgroundColor: "#ff0000",
-        border: { width: 1.5, style: "solid", color: "#000000", edges: ["top", "right", "bottom", "left"] }
+        borders: {
+          top: { width: 1.5, style: "solid", color: "#000000" },
+          right: { width: 1.5, style: "solid", color: "#000000" },
+          bottom: { width: 1.5, style: "solid", color: "#000000" },
+          left: { width: 1.5, style: "solid", color: "#000000" }
+        }
       });
     }
   });
@@ -115,6 +120,52 @@ describe("convertUdfToDocument", () => {
         text: "Biçimli\n",
         marks: { bold: true, strikethrough: true, subscript: true, superscript: false, background: "#ffff00" }
       }]
+    });
+  });
+
+
+  it("maps literal tab nodes and raw TabSet codes without guessing their enum meanings", () => {
+    const pool = "A\tB\n";
+    const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
+      pageFormat +
+      '<elements><paragraph TabSet="36.0:0:0,72.0:2:1">' +
+      '<content startOffset="0" length="1"/><tab startOffset="1" length="1"/>' +
+      '<content startOffset="2" length="2"/></paragraph></elements></template>';
+    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+    const paragraph = result.document?.blocks[0];
+
+    expect(result.issues).toEqual([]);
+    expect(paragraph?.type).toBe("paragraph");
+    if (paragraph?.type === "paragraph") {
+      expect(paragraph.tabStops).toEqual([
+        { position: 36, alignmentCode: 0, leaderCode: 0 },
+        { position: 72, alignmentCode: 2, leaderCode: 1 }
+      ]);
+      expect(paragraph.runs).toEqual([
+        { type: "text", text: "A" },
+        { type: "tab", text: "\t" },
+        { type: "text", text: "B\n" }
+      ]);
+    }
+  });
+
+  it("retains opaque dynamic page-number attributes without calculating the field", () => {
+    const pool = "Metin\n";
+    const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
+      pageFormat + '<elements><paragraph><content startOffset="0" length="5"/></paragraph>' +
+      '<footer pageNumber-spec="BSP32_40" pageNumber-fontFace="Arial" pageNumber-fontSize="10" ' +
+      'pageNumber-foreStr="Sayfa " pageNumber-afterStr=" / toplam" pageNumber-pageStartNumStr="1"/>' +
+      '</elements></template>';
+    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+
+    expect(result.issues).toEqual([]);
+    expect(result.document?.footerAttributes).toMatchObject({
+      "pageNumber-spec": "BSP32_40",
+      "pageNumber-fontFace": "Arial",
+      "pageNumber-fontSize": "10",
+      "pageNumber-foreStr": "Sayfa ",
+      "pageNumber-afterStr": " / toplam",
+      "pageNumber-pageStartNumStr": "1"
     });
   });
 
