@@ -364,7 +364,7 @@ export default function App() {
 
       <section className="notice" role="note">
         <strong>Önemli:</strong> Dosyalar tarayıcıda işlenir, sunucuya yüklenmez. Kaynak korumalı
-        düzenleme yalnızca desteklenen tek-CDATА metin havuzunda, karakter sayısını değiştirmeyen
+        düzenleme yalnızca desteklenen tek CDATA metin havuzunda, karakter sayısını değiştirmeyen
         metin değişikliklerini kaydeder. Yapısal düzenleme, metin ekleme ve silme henüz desteklenmez.
       </section>
 
