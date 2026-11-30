@@ -48,6 +48,7 @@ describe("extractUdfPagePreview", () => {
     expect(firstParagraph?.type).toBe("paragraph");
     if (firstParagraph?.type === "paragraph") {
       expect(firstParagraph.alignmentCode).toBe("2");
+      expect(firstParagraph.alignment).toBe("right");
       expect(firstParagraph.runs[0]).toMatchObject({
         type: "text",
         text: "Sayı: 123\n",
@@ -68,7 +69,27 @@ describe("extractUdfPagePreview", () => {
       expect(imageParagraph.runs[0]).toMatchObject({ type: "image", sourceWidth: "510", sourceHeight: "271" });
     }
     expect(preview.warnings.some((warning) => warning.includes("not displayed"))).toBe(true);
-    expect(preview.warnings.some((warning) => warning.includes("Alignment values"))).toBe(true);
+    expect(preview.pageGeometry.orientation).toBe("landscape");
+    expect(preview.pageGeometry.widthMm).toBe(297);
+    expect(preview.pageGeometry.marginsPt.left).toBe(25);
+    expect(preview.offsetUnit).toBe("codePoint");
+  });
+
+  it("uses Unicode code-point offsets in a page preview", () => {
+    const xml = '<template><content><![CDATA[A😀B]]></content><elements>' +
+      '<paragraph><content startOffset="2" length="1"/></paragraph>' +
+      '</elements></template>';
+    const result = readUdf(writeZipContainer({ "content.xml": xml }));
+    const preview = extractUdfPagePreview(result);
+    const paragraph = preview.pages[0]?.blocks[0];
+    expect(preview.offsetUnit).toBe("codePoint");
+    expect(paragraph?.type).toBe("paragraph");
+    if (paragraph?.type === "paragraph") {
+      expect(paragraph.runs[0]).toMatchObject({ type: "text", text: "B" });
+    }
+    expect(extractUdfPagePreview(result, { offsetUnit: "utf16" }).warnings.some((warning) =>
+      warning.includes("UTF-16 offset compatibility")
+    )).toBe(true);
   });
 
   it("uses a blank page model and warning when document elements are missing", () => {
@@ -81,7 +102,7 @@ describe("extractUdfPagePreview", () => {
     expect(preview.warnings[0]).toContain("no elements section");
   });
 
-  it("only displays embedded PNG payloads within the preview size limit", () => {
+  it("only displays embedded PNG payloads with a recognized signature", () => {
     const pool = "";
     const xml = [
       "<template><content><![CDATA[" + pool + "]]></content><elements>",
