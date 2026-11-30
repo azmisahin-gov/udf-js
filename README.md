@@ -11,6 +11,7 @@ A TypeScript toolkit for inspecting, reading, and experimentally creating UDF do
 - Group likely Turkish official-letter fields (such as number, subject, recipient, reference, signature, attachments, and distribution) with explicit heuristic confidence and a plain-text fallback.
 - Build an approximate, source-aware page preview with page breaks, headers/footers, resolver-selected base styles, recursive tables, common lists, ARGB colors, and PNG/JPEG/GIF image previews.
 - Create new UDF 1.8 ZIP files from the normalized core model, with A4 page settings, paragraph marks, recursive tables, page breaks, and PNG/JPEG/GIF assets. Unsupported page sizes and unknown XML extensions are rejected by default.
+- Create a basic A4 UDF directly in the browser from plain text, with selectable page orientation and paragraph alignment.
 - Preflight ZIP central-directory metadata, archive entry count, declared expansion size, duplicate paths, encryption flags, compression methods, and unsafe paths before extraction.
 - Parse `content.xml` without resolving DTDs, external resources, or custom entities.
 - Preserve the original XML source, node order, attributes, comments, CDATA, and unknown element trees.
