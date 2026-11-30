@@ -13,9 +13,9 @@ import {
   type UdfPreviewInline,
   type UdfPlainTextResult,
   type UdfReadResult,
-  type UdfTextPoolPatch,
+  type UdfTextPoolEdit,
   inspectUdfSourcePreservation,
-  writeUdfTextPoolPatches
+  writeUdfTextPoolEdits
 } from "@udf-js/reader";
 
 interface LoadedDocument {
@@ -23,28 +23,76 @@ interface LoadedDocument {
   result: UdfReadResult;
 }
 
-function buildTextPoolPatches(original: string, edited: string): UdfTextPoolPatch[] {
+function buildTextPoolEdits(original: string, edited: string): UdfTextPoolEdit[] {
   const before = Array.from(original);
   const after = Array.from(edited);
-  if (before.length !== after.length) {
-    throw new Error("Metin havuzunun karakter sayısı değiştirilemez. Aynı sayıda Unicode karakteri kullanın.");
+  if (before.length === after.length && before.every((value, index) => value === after[index])) return [];
+
+  // Exact LCS diff for modest edits. Large documents use a bounded one-hunk
+  // prefix/suffix diff; the source writer still rejects unsafe range crossings.
+  if (before.length * after.length <= 1_000_000) {
+    const rows = Array.from(
+      { length: before.length + 1 },
+      () => new Uint32Array(after.length + 1)
+    );
+    for (let i = before.length - 1; i >= 0; i -= 1) {
+      const row = rows[i]!;
+      const next = rows[i + 1]!;
+      for (let j = after.length - 1; j >= 0; j -= 1) {
+        row[j] = before[i] === after[j]
+          ? 1 + next[j + 1]!
+          : Math.max(next[j]!, row[j + 1]!);
+      }
+    }
+
+    const edits: UdfTextPoolEdit[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < before.length || j < after.length) {
+      if (i < before.length && j < after.length && before[i] === after[j]) {
+        i += 1;
+        j += 1;
+        continue;
+      }
+
+      const startOffset = i;
+      let deleteLength = 0;
+      const inserted: string[] = [];
+      while (
+        i < before.length || j < after.length
+      ) {
+        if (i < before.length && j < after.length && before[i] === after[j]) break;
+        const shouldInsert = j < after.length && (
+          i >= before.length || rows[i]![j + 1]! >= rows[i + 1]![j]!
+        );
+        if (shouldInsert) inserted.push(after[j++]!);
+        else {
+          deleteLength += 1;
+          i += 1;
+        }
+      }
+      edits.push({ startOffset, deleteLength, text: inserted.join("") });
+    }
+    return edits;
   }
 
-  const patches: UdfTextPoolPatch[] = [];
-  let start = -1;
-  for (let index = 0; index <= before.length; index += 1) {
-    const changed = index < before.length && before[index] !== after[index];
-    if (changed && start < 0) start = index;
-    if (!changed && start >= 0) {
-      patches.push({
-        startOffset: start,
-        length: index - start,
-        text: after.slice(start, index).join("")
-      });
-      start = -1;
-    }
+  let prefix = 0;
+  while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]) {
+    prefix += 1;
   }
-  return patches;
+  let suffix = 0;
+  while (
+    suffix < before.length - prefix &&
+    suffix < after.length - prefix &&
+    before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
+  ) {
+    suffix += 1;
+  }
+  return [{
+    startOffset: prefix,
+    deleteLength: before.length - prefix - suffix,
+    text: after.slice(prefix, after.length - suffix).join("")
+  }];
 }
 
 function previewParagraphStyle(block: Extract<UdfPreviewBlock, { type: "paragraph" }>): CSSProperties {
@@ -219,6 +267,7 @@ export default function App() {
     () => loaded ? inspectUdfSourcePreservation(loaded.result) : null,
     [loaded]
   );
+  const sourceTextPoolHasCarriageReturns = (loaded?.result.contentTextPool ?? "").includes("\\r");
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -271,8 +320,8 @@ export default function App() {
     setSourcePatchError(null);
     try {
       const originalPool = loaded.result.contentTextPool ?? "";
-      const patches = buildTextPoolPatches(originalPool, sourceTextDraft);
-      const bytes = writeUdfTextPoolPatches(loaded.result, patches);
+      const edits = buildTextPoolEdits(originalPool, sourceTextDraft);
+      const bytes = writeUdfTextPoolEdits(loaded.result, edits);
       const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
         type: "application/octet-stream"
       });
@@ -286,9 +335,9 @@ export default function App() {
       link.remove();
       URL.revokeObjectURL(url);
       setSourcePatchMessage(
-        patches.length === 0
+        edits.length === 0
           ? "Metinde değişiklik yok; özgün UDF baytları indirildi."
-          : patches.length + " metin aralığı kaynak XML korunarak uygulandı ve UDF indirildi."
+          : edits.length + " ekleme/silme/değiştirme işlemi kaynak XML ve metin aralıkları korunarak uygulandı."
       );
     } catch (cause) {
       setSourcePatchError(cause instanceof Error ? cause.message : "Kaynak korumalı düzenleme uygulanamadı.");
@@ -460,11 +509,13 @@ export default function App() {
               <div className="panel-heading">
                 <div>
                   <h2>Kaynak korumalı metin düzenleme</h2>
-                  <p>Bilinen metin havuzunu değiştirir; paragraf, tablo, bilinmeyen XML ve arşiv girdilerini yeniden oluşturmaz.</p>
+                  <p>Metin ekleme/silme sonrasında kaynak aralıklarını günceller; paragraf ve tablo XML yapısını yeniden oluşturmaz.</p>
                 </div>
                 <span className="panel-tag">{sourceInventory.canPatchTextPoolSafely ? "KAYNAK YAMASI UYGUN" : "YALNIZCA OKUMA"}</span>
               </div>
-              {sourceInventory.canPatchTextPoolSafely && sourceInventory.textPoolLengthCodePoints <= 250000 ? (
+              {sourceInventory.canReindexTextPoolSafely &&
+              sourceInventory.textPoolLengthCodePoints <= 250000 &&
+              !sourceTextPoolHasCarriageReturns ? (
                 <>
                   <div className="draft-form">
                     <label className="draft-field draft-text-field">
@@ -491,7 +542,7 @@ export default function App() {
                     >
                       {sourcePatchSaving ? "Kaynak korunarak kaydediliyor…" : "Düzenlenmiş UDF indir"}
                     </button>
-                    <span className="draft-hint">Karakter sayısı aynı kalmalı. Unicode kod noktaları esas alınır; metin ekleme/silme engellenir.</span>
+                    <span className="draft-hint">Ekleme ve silme desteklenir. Bir değişiklik birden fazla kaynak aralığını keserse güvenlik nedeniyle kaydetme reddedilir.</span>
                   </div>
                   {sourcePatchMessage && <p className="draft-message" role="status">{sourcePatchMessage}</p>}
                   {sourcePatchError && <p className="draft-error" role="alert">{sourcePatchError}</p>}
@@ -501,7 +552,9 @@ export default function App() {
                   <p className="draft-hint">
                     {sourceInventory.textPoolLengthCodePoints > 250000
                       ? "Metin havuzu tarayıcı düzenleme alanı için 250.000 karakter sınırını aşıyor."
-                      : sourceInventory.limitations.join(" ")}
+                      : sourceTextPoolHasCarriageReturns
+                        ? "Kaynak metin CR karakterleri içeriyor. Tarayıcı metin alanı satır sonlarını normalize edebildiğinden bu dosya burada düzenlenemez."
+                        : sourceInventory.reindexLimitations.join(" ") || "Kaynak aralıkları güvenli biçimde yeniden indekslenemiyor."}
                   </p>
                 </div>
               )}
