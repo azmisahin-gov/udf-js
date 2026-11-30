@@ -23,6 +23,7 @@
 - [x] Parse XML with size, node-count, and nesting limits; reject DTDs and custom/external entities.
 - [x] Preserve original content.xml source, unknown XML nodes/attributes, and all archive entry payloads.
 - [x] Provide a no-edit export that returns the exact original UDF bytes.
+- [x] Extract readable plain text from shared text-pool offsets, preserving paragraph order and flattening table cells with separators.
 - [ ] Map verified UDF structures to a normalized document model.
 - [ ] Add reader tests against sanitized exports from multiple official UYAP Editor versions.
 
@@ -45,6 +46,7 @@
 
 - [x] Browser-local UDF file opening and source inspection.
 - [x] Show archive entries, format identifier, and the text pool.
+- [x] Show a readable plain-text view with copy support, table separators, and separate header/footer text.
 - [x] Download the original UDF unchanged.
 - [ ] Rich-text editing and document model adapter.
 - [ ] Page-oriented preview for verified document structures.
