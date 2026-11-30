@@ -110,6 +110,86 @@ describe("UDF writer", () => {
     expect(pageBreak.selfClosing).toBe(true);
   });
 
+
+  it("writes headers, footers, paragraph spacing, richer marks and table formatting", () => {
+    const document = createDocument({
+      page: { headerOffset: 24, footerOffset: 26 }
+    });
+    document.header.push({
+      type: "paragraph",
+      alignment: "center",
+      runs: [{ type: "text", text: "Üst bilgi", marks: { bold: true, strikethrough: true, background: "#ffff00" } }]
+    });
+    document.footer.push({
+      type: "paragraph",
+      alignment: "right",
+      runs: [{ type: "text", text: "Alt bilgi", marks: { subscript: true, superscript: false } }]
+    });
+    document.blocks.push({
+      type: "paragraph",
+      alignment: "justify",
+      leftIndent: 12,
+      rightIndent: 8,
+      firstLineIndent: -6,
+      lineSpacing: 1.2,
+      spaceBefore: 4,
+      spaceAfter: 5,
+      runs: [{ type: "text", text: "Biçimli", marks: { italic: true, superscript: true, background: "#ffeecc" } }]
+    });
+    document.blocks.push({
+      type: "table",
+      name: "Biçim tablosu",
+      columnWidths: [120, 180],
+      rows: [{
+        height: 22,
+        cells: [{
+          colSpan: 2,
+          verticalAlign: "middle",
+          backgroundColor: "#ff0000",
+          border: { width: 1.5, style: "dashed", color: "#000000", edges: ["top", "bottom"] },
+          blocks: [{ type: "paragraph", runs: [{ type: "text", text: "Hücre" }] }]
+        }]
+      }]
+    });
+
+    const { document: xml } = readWrittenXml(serializeUdfXml(document).bytes);
+    const elements = getXmlChild(xml.root, "elements")!;
+    const pageFormat = getXmlChild(getXmlChild(xml.root, "properties")!, "pageFormat")!;
+    const header = getXmlChild(elements, "header")!;
+    const footer = getXmlChild(elements, "footer")!;
+    const paragraph = getXmlChildren(elements, "paragraph")[0]!;
+    const table = getXmlChild(elements, "table")!;
+    const row = getXmlChild(table, "row")!;
+    const cell = getXmlChild(row, "cell")!;
+    const range = getXmlChildren(paragraph, "content")[0]!;
+
+    expect(pageFormat.attributes).toMatchObject({ headerFOffset: "24.00", footerFOffset: "26.00" });
+    expect(getXmlText(getXmlChild(header, "paragraph")!.children[0] as never)).toBeDefined();
+    expect(getXmlChildren(header, "paragraph")).toHaveLength(1);
+    expect(getXmlChildren(footer, "paragraph")).toHaveLength(1);
+    expect(paragraph.attributes).toMatchObject({
+      Alignment: "3",
+      LeftIndent: "12.00",
+      RightIndent: "8.00",
+      FirstLineIndent: "-6.00",
+      LineSpacing: "1.20",
+      SpaceAbove: "4.00",
+      SpaceBelow: "5.00"
+    });
+    expect(range.attributes).toMatchObject({ italic: "true", superscript: "true", background: "-3355648" });
+    expect(table.attributes).toMatchObject({ tableName: "Biçim tablosu", columnSpans: "120.00,180.00" });
+    expect(row.attributes.height).toBe("22.00");
+    expect(cell.attributes).toMatchObject({
+      colspan: "2",
+      align: "vcenter",
+      fillColor: "-65536",
+      borderWidth: "1.50",
+      borderColor: "-16777216",
+      borderSpec: "5",
+      borderStyle: "borderStyle-dashed"
+    });
+  });
+
   it("escapes CDATA terminators without changing text-pool content", async () => {
     const document = createDocument();
     addParagraph(document, "Önemli ]]> metin");
