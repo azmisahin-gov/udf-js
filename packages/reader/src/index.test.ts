@@ -64,8 +64,7 @@ describe("extractUdfPlainText", () => {
     expect(plain.warnings).toEqual([]);
     expect(plain.text).toBe([
       "Üst bilgi:\nT.C.",
-      "BAŞSAVCILIĞI\nKonu: Bilgi\nBirinci paragraf\nİkinci paragraf",
-      "Hücre A | Hücre B",
+      "BAŞSAVCILIĞI\nKonu: Bilgi\nBirinci paragraf\nİkinci paragraf\nHücre A | Hücre B",
       "Alt bilgi:\nAlt bilgi"
     ].join("\n\n"));
   });
