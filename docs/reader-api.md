@@ -146,3 +146,30 @@ The reader parses `content.xml` only. A `documentproperties.xml` entry is retain
 The current evidence does not yet settle UDF text offset units, inclusive/exclusive range boundaries, all page-format units, or enum meanings. Therefore the Reader keeps the XML tree intact instead of mapping ambiguous fields into editable text runs or table layouts.
 
 The Writer can serialize supported normalized A4 documents, including raw page-number attributes and TabSet codes, but it cannot re-emit the original source tree or unknown archive entries. It rejects independently styled cell borders when the UDF cell schema's shared border style and edge mask cannot represent them. The guarded adapter is not a lossless editing bridge, and no claim is made that output will work in every UYAP Editor version.
+
+## Source-aware, equal-length text edits
+
+A source-preservation inventory and a narrowly scoped patch writer are available:
+
+```ts
+import {
+  inspectUdfSourcePreservation,
+  readUdf,
+  writeUdfTextPoolPatches
+} from "@udf-js/reader";
+
+const source = readUdf(new Uint8Array(await file.arrayBuffer()));
+const inventory = inspectUdfSourcePreservation(source);
+
+if (inventory.canPatchTextPoolSafely) {
+  const edited = writeUdfTextPoolPatches(source, [
+    { startOffset: 0, length: 5, text: "Yeni!" }
+  ]);
+}
+```
+
+This patch path is intentionally strict. It currently requires exactly one direct CDATA node to hold the complete shared text pool in the top-level `content` element. Each replacement must have exactly the same length as the replaced range (Unicode code points by default), so all existing `startOffset`/`length` references remain valid. Overlapping, out-of-range, malformed, and length-changing edits are rejected.
+
+The writer patches only the CDATA payload in the original `content.xml` source string. Comments, whitespace, unknown XML elements, attributes, and other source markup are not parsed and regenerated. All other ZIP entry payloads are carried forward unchanged as uncompressed bytes. The ZIP container itself is rebuilt, so compressed streams, entry timestamps, and container metadata are not byte-identical. An empty patch list returns the exact original archive bytes; use `writeOriginalUdf(source)` for exact no-edit export.
+
+This is not yet a general rich-text or structural editor. It does not insert or delete text, relocate ranges, rewrite paragraph/table structure, or guarantee patchability for every observed UDF layout. For those cases, keep the original source unchanged and do not route it through the normalized Writer.
