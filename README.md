@@ -9,7 +9,7 @@ A TypeScript toolkit for inspecting and reading UDF documents, with a browser-ba
 - Read ZIP-based UDF candidates and inspect their archive entries.
 - Extract readable plain text in document order, with paragraph breaks, table-cell separators, and separate header/footer sections.
 - Group likely Turkish official-letter fields (such as number, subject, recipient, reference, signature, attachments, and distribution) with explicit heuristic confidence and a plain-text fallback.
-- Build an approximate, source-aware page preview with page breaks, header/footer blocks, recursive tables, observed text marks, and verified PNG previews.
+- Build an approximate, source-aware page preview with page breaks, header/footer blocks, recursive tables, observed text marks, and PNG-signature image previews.
 - Preflight ZIP central-directory metadata, archive entry count, declared expansion size, duplicate paths, encryption flags, compression methods, and unsafe paths before extraction.
 - Parse `content.xml` without resolving DTDs, external resources, or custom entities.
 - Preserve the original XML source, node order, attributes, comments, CDATA, and unknown element trees.
