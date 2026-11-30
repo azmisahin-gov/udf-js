@@ -154,7 +154,7 @@ function imageDataUrl(element: XmlElement, warnings: Set<string>): string | unde
     return undefined;
   }
   if (!payload.startsWith("iVBORw0KGgo") || !/^[A-Za-z0-9+/]+={0,2}$/u.test(payload)) {
-    warnings.add("An image payload was retained in the source but not displayed because its format was not verified as PNG.");
+    warnings.add("An image payload was retained in the source but not displayed because its PNG signature was not recognized.");
     return undefined;
   }
   return prefix + payload;
