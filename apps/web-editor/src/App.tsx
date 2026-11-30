@@ -30,7 +30,7 @@ function buildTextPoolEdits(original: string, edited: string): UdfTextPoolEdit[]
 
   // Exact LCS diff for modest edits. Large documents use a bounded one-hunk
   // prefix/suffix diff; the source writer still rejects unsafe range crossings.
-  if (before.length * after.length <= 1_000_000) {
+  if (before.length * after.length <= 1_000_000 && before.length + after.length <= 5_000) {
     const rows = Array.from(
       { length: before.length + 1 },
       () => new Uint32Array(after.length + 1)
