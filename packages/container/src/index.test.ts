@@ -24,7 +24,7 @@ describe("ZIP container", () => {
     }
     expect(centralOffset).toBeGreaterThanOrEqual(0);
     view.setUint32(centralOffset + 24, 100, true);
-    expect(() => readZipContainer(tampered, { maxUncompressedBytes: 10 })).toThrow(/uncompressed container/u);
+    expect(() => readZipContainer(tampered, { maxUncompressedBytes: 10 })).toThrow(/Uncompressed container/u;
   });
 
   it("rejects unsafe paths when writing", () => {
