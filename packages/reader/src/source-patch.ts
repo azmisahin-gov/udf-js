@@ -484,24 +484,64 @@ export function writeUdfTextPoolEdits(
   return writeZipContainer(archiveEntries);
 }
 
-/** Compatibility API for equal-length replacements. */
+/** Compatibility API for equal-length replacements (no offset rebasing is needed). */
 export function writeUdfTextPoolPatches(
   document: UdfReadResult,
   patches: readonly UdfTextPoolPatch[],
   options: UdfTextPoolPatchOptions = {}
 ): Uint8Array {
-  const edits = patches.map((patch) => ({
-    startOffset: patch.startOffset,
-    deleteLength: patch.length,
-    text: patch.text
-  }));
-  const offsetUnit = options.offsetUnit ?? "codePoint";
-  for (let index = 0; index < edits.length; index += 1) {
-    if (units(edits[index]!.text, offsetUnit).length !== edits[index]!.deleteLength) {
-      throw new RangeError(
-        "Patch " + index + " changes the text-pool length; equal-length replacements are required here. Use writeUdfTextPoolEdits for insertions and deletions."
-      );
-    }
+  if (patches.length === 0) return new Uint8Array(document.originalBytes);
+
+  const inventory = inspectUdfSourcePreservation(document);
+  if (!inventory.canPatchTextPoolSafely) {
+    throw new Error(
+      "The source is not eligible for safe text-pool patching: " +
+      inventory.limitations.join(" ")
+    );
   }
-  return writeUdfTextPoolEdits(document, edits, options);
+
+  const offsetUnit = options.offsetUnit ?? "codePoint";
+  const originalUnits = units(document.contentTextPool ?? "", offsetUnit);
+  const edits = normalizeEdits(
+    patches.map((patch) => ({
+      startOffset: patch.startOffset,
+      deleteLength: patch.length,
+      text: patch.text
+    })),
+    originalUnits,
+    offsetUnit
+  );
+  if (edits.some((edit) => edit.delta !== 0)) {
+    throw new RangeError(
+      "Equal-length replacements are required here. Use writeUdfTextPoolEdits for insertions and deletions."
+    );
+  }
+
+  const cdata = getTextPoolCdata(document)!;
+  const source = document.originalContentXml;
+  const cdataMarkup = source.slice(cdata.startOffset, cdata.endOffset);
+  if (!cdataMarkup.startsWith("<![CDATA[") || !cdataMarkup.endsWith("]]>")) {
+    throw new Error("The original CDATA source boundaries are inconsistent; refusing to patch.");
+  }
+
+  const updatedUnits = [...originalUnits];
+  for (const edit of [...edits].reverse()) {
+    updatedUnits.splice(edit.start, edit.deleteLength, ...edit.inserted);
+  }
+  const updatedPool = updatedUnits.join("");
+  assertXmlCharacters(updatedPool);
+
+  const dataStart = cdata.startOffset + "<![CDATA[".length;
+  const dataEnd = cdata.endOffset - "]]>".length;
+  const patchedXml =
+    source.slice(0, dataStart) +
+    escapeCdata(updatedPool) +
+    source.slice(dataEnd);
+
+  const archiveEntries = Object.create(null) as Record<string, Uint8Array>;
+  for (const [path, payload] of Object.entries(document.entries)) {
+    archiveEntries[path] = new Uint8Array(payload);
+  }
+  archiveEntries["content.xml"] = new TextEncoder().encode(patchedXml);
+  return writeZipContainer(archiveEntries);
 }
