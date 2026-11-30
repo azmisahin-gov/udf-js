@@ -9,7 +9,6 @@ import {
   type UdfPagePreview,
   type UdfPreviewBlock,
   type UdfPreviewInline,
-  type UdfPreviewTextRun,
   type UdfPlainTextResult,
   type UdfReadResult
 } from "@udf-js/reader";
@@ -35,7 +34,7 @@ function renderPreviewInline(run: UdfPreviewInline, key: string): ReactNode {
 
   const style: CSSProperties = {};
   if (run.marks.fontFamily) style.fontFamily = run.marks.fontFamily;
-  if (run.marks.fontSizePt) style.fontSize = \`\${run.marks.fontSizePt}pt\`;
+  if (run.marks.fontSizePt) style.fontSize = `${run.marks.fontSizePt}pt`;
   if (run.marks.foreground) style.color = run.marks.foreground;
   if (run.marks.background) style.backgroundColor = run.marks.background;
 
@@ -52,7 +51,7 @@ function renderPreviewInline(run: UdfPreviewInline, key: string): ReactNode {
 
 function renderPreviewBlocks(blocks: UdfPreviewBlock[], prefix: string): ReactNode {
   return blocks.map((block, index) => {
-    const key = \`\${prefix}-\${block.type}-\${index}\`;
+    const key = `${prefix}-${block.type}-${index}`;
     switch (block.type) {
       case "paragraph":
         return (
@@ -62,7 +61,7 @@ function renderPreviewBlocks(blocks: UdfPreviewBlock[], prefix: string): ReactNo
             key={key}
           >
             {block.listMarker && <span className="udf-preview-list-marker">{block.listMarker}</span>}
-            {block.runs.map((run, runIndex) => renderPreviewInline(run, \`\${key}-run-\${runIndex}\`))}
+            {block.runs.map((run, runIndex) => renderPreviewInline(run, `${key}-run-${runIndex}`))}
           </p>
         );
       case "table":
@@ -70,10 +69,10 @@ function renderPreviewBlocks(blocks: UdfPreviewBlock[], prefix: string): ReactNo
           <table className="udf-preview-table" key={key}>
             <tbody>
               {block.rows.map((row, rowIndex) => (
-                <tr key={\`\${key}-row-\${rowIndex}\`}>
+                <tr key={`${key}-row-${rowIndex}`}>
                   {row.cells.map((cell, cellIndex) => (
-                    <td key={\`\${key}-cell-\${cellIndex}\`}>
-                      {renderPreviewBlocks(cell.blocks, \`\${key}-cell-\${cellIndex}\`)}
+                    <td key={`${key}-cell-${cellIndex}`}>
+                      {renderPreviewBlocks(cell.blocks, `${key}-cell-${cellIndex}`)}
                     </td>
                   ))}
                 </tr>
@@ -290,20 +289,20 @@ export default function App() {
               </div>
               <div className="page-preview-viewport">
                 {pagePreview.pages.map((page, index) => (
-                  <article className="udf-page" key={\`page-\${index}\`} aria-label={\`Önizleme sayfası \${index + 1}\`}>
+                  <article className="udf-page" key={`page-${index}`} aria-label={`Önizleme sayfası ${index + 1}`}>
                     {pagePreview.header.length > 0 && (
                       <header className="udf-page-header">
-                        {renderPreviewBlocks(pagePreview.header, \`page-\${index}-header\`)}
+                        {renderPreviewBlocks(pagePreview.header, `page-${index}-header`)}
                       </header>
                     )}
                     <main className="udf-page-body">
                       {page.blocks.length > 0
-                        ? renderPreviewBlocks(page.blocks, \`page-\${index}-body\`)
+                        ? renderPreviewBlocks(page.blocks, `page-${index}-body`)
                         : <p className="udf-page-empty">Bu sayfada görüntülenecek içerik bulunmuyor.</p>}
                     </main>
                     {pagePreview.footer.length > 0 && (
                       <footer className="udf-page-footer">
-                        {renderPreviewBlocks(pagePreview.footer, \`page-\${index}-footer\`)}
+                        {renderPreviewBlocks(pagePreview.footer, `page-${index}-footer`)}
                       </footer>
                     )}
                     <span className="udf-preview-page-index">Önizleme {index + 1}</span>
