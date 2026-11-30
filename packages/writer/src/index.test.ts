@@ -189,6 +189,64 @@ describe("UDF writer", () => {
     });
   });
 
+
+  it("writes explicit tab runs, tab-stop codes and opaque page-number section attributes", () => {
+    const document = createDocument();
+    document.headerAttributes = {
+      "pageNumber-spec": "BSP32_40",
+      "pageNumber-fontFace": "Arial",
+      "pageNumber-fontSize": "10",
+      "pageNumber-foreStr": "Sayfa & "
+    };
+    document.blocks.push({
+      type: "paragraph",
+      tabStops: [
+        { position: 36, alignmentCode: 0, leaderCode: 0 },
+        { position: 72, alignmentCode: 2, leaderCode: 1 }
+      ],
+      runs: [
+        { type: "text", text: "Adı" },
+        { type: "tab", text: "\t" },
+        { type: "text", text: "Numara" }
+      ]
+    });
+
+    const { xml, document: parsed } = readWrittenXml(serializeUdfXml(document).bytes);
+    const elements = getXmlChild(parsed.root, "elements")!;
+    const header = getXmlChild(elements, "header")!;
+    const paragraph = getXmlChild(elements, "paragraph")!;
+    const tab = getXmlChild(paragraph, "tab")!;
+
+    expect(header.attributes).toMatchObject({
+      "pageNumber-spec": "BSP32_40",
+      "pageNumber-fontFace": "Arial",
+      "pageNumber-fontSize": "10",
+      "pageNumber-foreStr": "Sayfa & "
+    });
+    expect(xml).toContain('pageNumber-foreStr="Sayfa &amp; "');
+    expect(paragraph.attributes.TabSet).toBe("36.00:0:0,72.00:2:1");
+    expect(tab.attributes).toMatchObject({ startOffset: "3", length: "1" });
+    expect(getXmlText(getXmlChild(parsed.root, "content")!)).toBe("Adı\\tNumara\\n");
+  });
+
+  it("rejects heterogeneous per-edge cell borders rather than flattening them", () => {
+    const document = createDocument();
+    document.blocks.push({
+      type: "table",
+      rows: [{
+        cells: [{
+          blocks: [{ type: "paragraph", runs: [{ type: "text", text: "Hücre" }] }],
+          borders: {
+            top: { width: 1, style: "solid", color: "#000000" },
+            bottom: { width: 2, style: "dashed", color: "#ff0000" }
+          }
+        }]
+      }]
+    });
+
+    expect(() => serializeUdfXml(document)).toThrow(/independent per-edge styles cannot be serialized without loss/u);
+  });
+
   it("escapes CDATA terminators without changing text-pool content", async () => {
     const document = createDocument();
     addParagraph(document, "Önemli ]]> metin");
