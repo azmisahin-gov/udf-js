@@ -6,11 +6,19 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "dependencies": {
     "@udf-js/container": "workspace:*",
-    "@udf-js/xml": "workspace:*"
+    "@udf-js/xml": "workspace:*",
+    "@udf-js/core": "workspace:*"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
