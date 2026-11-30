@@ -10,9 +10,15 @@ This directory is the evidence-based format notebook for UDF-JS.
 - **Hypothesis** — plausible but not yet reproduced.
 - **Unknown** — not enough evidence to define behavior safely.
 
+## Current research documents
+
+- [Observed UDF 1.8 structures](./observed-structures.md) — container/XML elements, text offsets, styles, tables, images, headers/footers, metadata, and open questions.
+- [Supplied sample inventory](./sample-inventory.md) — structural counts from ten inspected files. Raw files and user document text are not stored in this repository.
+- [Official document examples and correspondence rules](./official-template-sources.md) — Ministry/courthouse form sources versus general public-correspondence rules.
+
 ## Initial observed sample
 
-The supplied XML template contains:
+The original XML sample contains:
 
 - XML declaration with UTF-8 encoding.
 - A `template` root with `format_id="1.8"`.
@@ -22,9 +28,9 @@ The supplied XML template contains:
 - A `styles` section containing `default` and `hvl-default` style entries.
 - A resolver value of `hvl-default`.
 
-This is a small template sample, not a complete UDF specification. It does not prove the full container structure or the encodings for tables, images, page numbering, signatures, or other object types.
+The ten-file sample corpus expanded this to tables, nested tables, images, lists, header/footer, page breaks, and optional document metadata. These observations are documented separately and are not a complete normative schema.
 
-## Required fixtures
+## Required future fixtures
 
 Only synthetic or fully sanitized files may be committed:
 
@@ -33,11 +39,12 @@ Only synthetic or fully sanitized files may be committed:
 - Turkish characters and supplementary Unicode;
 - mixed character styles;
 - paragraph alignment and spacing;
-- tables with merged cells;
+- tables with merged cells and nested tables;
 - images;
 - headers and footers;
 - page numbering and page breaks;
 - portrait and landscape pages;
-- document with unknown or extension elements.
+- document with unknown or extension elements;
+- optional document metadata without identifying values.
 
 For each fixture, record the official editor version and how the file was created.

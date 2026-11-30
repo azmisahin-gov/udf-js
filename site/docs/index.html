@@ -1,23 +1,43 @@
 <!doctype html>
 <html lang="tr">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>UDF-JS Documentation</title>
-<style>body{font:16px/1.7 system-ui,sans-serif;max-width:820px;margin:48px auto;padding:0 24px;color:#26364c}h1,h2{color:#172b4d}a{color:#1766a6}.note{background:#fff8e9;padding:14px;border-left:3px solid #d2a34c}</style></head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UDF-JS Documentation</title>
+<style>
+body{font:16px/1.7 system-ui,sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#26364c}
+h1,h2{color:#172b4d}a{color:#1766a6}.note{background:#fff8e9;padding:14px;border-left:3px solid #d2a34c}
+li{margin:7px 0}code{background:#f1f4f8;padding:2px 5px;border-radius:4px}
+</style>
+</head>
 <body>
 <p><a href="../">← UDF-JS ana sayfa</a></p>
 <h1>Teknik dokümantasyon</h1>
 <p>UDF-JS, UDF belge formatını incelemek ve bu formatla çalışan tekrar kullanılabilir yazılım bileşenleri geliştirmek için oluşturulmaktadır.</p>
+
 <h2>Mimari</h2>
 <p>Çekirdek belge modeli UI katmanından bağımsızdır. Reader, Writer, XML, container, validator ve renderer paketleri bu model etrafında konumlanır.</p>
+
 <h2>Geliştirme durumu</h2>
 <ul>
 <li><code>@udf-js/core</code>: temel doküman modeli ve paragraf yardımcıları hazır.</li>
-<li><code>@udf-js/container</code>: genel ZIP container yardımcıları hazır; UDF paket profili henüz doğrulanmadı.</li>
+<li><code>@udf-js/container</code>: ZIP container yardımcıları hazır; UDF paket profili örnek dosyalarla incelendi.</li>
 <li><code>@udf-js/reader</code>: container inceleme prototipi hazır; anlamsal UDF parse işlemi beklemede.</li>
 <li><code>@udf-js/writer</code>: yazıcı arayüz sözleşmesi tanımlı; UDF serileştirme beklemede.</li>
 <li><code>@udf-js/renderer</code>: temel belge modeli için HTML render prototipi hazır.</li>
 <li>Web Editor: metin taslağı ve önizleme prototipi.</li>
 </ul>
-<p class="note"><strong>Uyumluluk:</strong> Tek bir XML örneği tam format standardını tanımlamaz. Offset birimleri, tablo/görsel yapıları, header/footer ve arşiv içeriği resmî editör çıktılarıyla doğrulanmalıdır.</p>
+
+<h2>UDF format araştırması</h2>
+<ul>
+<li><a href="https://github.com/azmisahin-gov/udf-js/blob/main/docs/format-spec/observed-structures.md">Gözlemlenen UDF 1.8 yapıları</a></li>
+<li><a href="https://github.com/azmisahin-gov/udf-js/blob/main/docs/format-spec/sample-inventory.md">On örnek dosyanın yapısal envanteri</a></li>
+<li><a href="https://github.com/azmisahin-gov/udf-js/blob/main/docs/format-spec/official-template-sources.md">Resmî belge örnekleri ve yazışma kuralları</a></li>
+</ul>
+
+<p class="note"><strong>Uyumluluk:</strong> Örnekler UDF 1.8 yapısını geniş ölçüde gösteriyor ancak resmî ve eksiksiz bir UDF şeması değildir. Offset birimleri, bazı enum değerleri, sayfa ölçü birimleri ve bütün tablo/görsel davranışları doğrulanmalıdır. Ham hukuki belgeler public repository'ye eklenmez.</p>
+
 <h2>Kaynaklar</h2>
 <p><a href="https://github.com/azmisahin-gov/udf-js">GitHub repository</a> · <a href="../editor/">Web editor</a></p>
-</body></html>
+</body>
+</html>
