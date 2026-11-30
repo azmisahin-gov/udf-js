@@ -37,7 +37,7 @@ The extractor reports invalid or out-of-range offsets instead of throwing. By de
 
 ## Guarded conversion to the core model
 
-`convertUdfToDocument(result)` maps the supported subset of the source preview into `UdfDocument`: common A4 page geometry, paragraph alignment, basic text marks, page breaks, recursive table cell structure and spans, and embedded PNG/JPEG/GIF assets.
+`convertUdfToDocument(result)` maps the supported subset of the source preview into `UdfDocument`: common A4 page geometry including header/footer offsets, page header/footer blocks, paragraph alignment/indentation/spacing, rich text marks, page breaks, recursive tables with column widths, row heights, cell spans/alignment/fills/borders, and embedded PNG/JPEG/GIF assets.
 
 The default call is deliberately conservative. If the converter detects a structure or property that the core model cannot represent, it returns an `issues` list and does not return `document`. Review the paths and messages, then explicitly opt in to a lossy normalized copy only when that is acceptable:
 
@@ -59,7 +59,7 @@ if (approved.document) {
 }
 ```
 
-`allowLossy: true` is an explicit acknowledgement, not a declaration that the conversion is safe for legal or operational use. Issues cover examples such as headers/footers, dynamic page fields, list markers, inline-image placement, table widths/borders/fills, unsupported text marks, unknown XML nodes/attributes, approximated page settings, and opaque archive entries outside `content.xml`. Blocking structural errors still prevent a model from being returned.
+`allowLossy: true` is an explicit acknowledgement, not a declaration that the conversion is safe for legal or operational use. Issues cover examples such as dynamic page fields, tab-stop alignment semantics, list markers, inline-image placement, heterogeneous per-edge table borders, unknown XML nodes/attributes, approximated page settings, and opaque archive entries outside `content.xml`. Header/footer content, paragraph spacing/indentation, common text marks, table column widths, row heights and uniform cell border/fill formatting are now represented. Blocking structural errors still prevent a model from being returned.
 
 The result always reports `lossless: false`. The original `UdfReadResult` remains unchanged and retains the exact source bytes. Use `writeOriginalUdf(source)` for exact no-edit preservation. Do not replace it with a Writer output unless the lossy issue list has been reviewed and the resulting file has been separately verified in the official editor.
 
