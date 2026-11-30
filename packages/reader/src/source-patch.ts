@@ -513,7 +513,7 @@ export function writeUdfTextPoolPatches(
   );
   if (edits.some((edit) => edit.delta !== 0)) {
     throw new RangeError(
-      "Equal-length replacements are required here. Use writeUdfTextPoolEdits for insertions and deletions."
+      "An equal-length replacement is required here. Use writeUdfTextPoolEdits for insertions and deletions."
     );
   }
 
