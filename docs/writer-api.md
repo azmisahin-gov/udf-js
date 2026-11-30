@@ -36,10 +36,12 @@ In a browser, the returned Uint8Array can be wrapped in an application/octet-str
 | Normalized model | UDF output |
 | --- | --- |
 | formatId | Root template format_id (defaults to the model value) |
-| A4 page, margins in points, portrait/landscape | properties/pageFormat |
+| A4 page, margins and header/footer offsets in points, portrait/landscape | properties/pageFormat |
 | Paragraph alignment | Alignment (0 left, 1 center, 2 right, 3 justify) |
-| Text runs and supported marks | Shared text pool ranges and family, size, bold, italic, underline, foreground |
-| Recursive tables and cell spans | table, row, cell |
+| Text runs and supported marks | Shared text pool ranges and family, size, bold, italic, underline, strikethrough, subscript, superscript, foreground and background |
+| Paragraph indentation, line spacing, space before/after | Paragraph attributes (LeftIndent, RightIndent, FirstLineIndent, LineSpacing, SpaceAbove, SpaceBelow) |
+| Page header/footer blocks | elements/header and elements/footer |
+| Recursive tables, column widths, row heights, cell spans, vertical alignment, fill and border | table, row, cell and observed column/border attributes |
 | Page breaks | page-break |
 | PNG, JPEG, GIF assets | Embedded imageData base64 image nodes |
 
@@ -55,10 +57,10 @@ The Writer computes startOffset and length in Unicode code points, not UTF-8 byt
 ## Explicit limitations and refusal behavior
 
 - Only A4 (mediaSizeName="1") is mapped at this time. Other page sizes and non-point page settings are rejected instead of guessed.
-- The current core model does not represent UDF headers/footers, page-number fields, tab stops, every paragraph spacing/indent property, or all table border and fill attributes.
+- Dynamic page-number fields and tab-stop alignment semantics remain outside the normalized model. Heterogeneous per-edge table border styles are not represented; a cell currently has one border style and an edge mask.
 - Only PNG, JPEG, and GIF image assets are embedded. The binary signature must agree with mediaType.
 - Unknown XML extensions are rejected by default because the Writer cannot safely infer where to relocate them. Set preserveUnknownXml: false only when intentionally creating a new output without those extensions. This option does not preserve them.
-- writeUdf writes a new normalized document. It is not a source-preserving edit operation for a UdfReadResult. The Reader-to-normalized-model adapter and lossless reserialization of unknown source structures are not implemented.
+- writeUdf writes a new normalized document. It is not a source-preserving edit operation for a UdfReadResult. The guarded Reader adapter can now carry modeled headers/footers and rich paragraph/table formatting, but unknown XML and opaque archive entries still prevent lossless reserialization.
 
 ## Compatibility status
 
