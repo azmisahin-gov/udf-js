@@ -499,7 +499,7 @@ export function writeUdfTextPoolPatches(
   for (let index = 0; index < edits.length; index += 1) {
     if (units(edits[index]!.text, offsetUnit).length !== edits[index]!.deleteLength) {
       throw new RangeError(
-        "Patch " + index + " changes the text-pool length; use writeUdfTextPoolEdits for insertions and deletions."
+        "Patch " + index + " changes the text-pool length; equal-length replacements are required here. Use writeUdfTextPoolEdits for insertions and deletions."
       );
     }
   }
