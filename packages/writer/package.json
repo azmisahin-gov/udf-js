@@ -8,6 +8,6 @@
   "types": "./dist/index.d.ts",
   "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
   "files": ["dist"],
-  "dependencies": { "@udf-js/core": "workspace:*" },
+  "dependencies": { "@udf-js/container": "workspace:*", "@udf-js/core": "workspace:*", "@udf-js/xml": "workspace:*" },
   "scripts": { "build": "tsc -p tsconfig.json", "typecheck": "tsc -p tsconfig.json --noEmit", "clean": "rm -rf dist" }
 }
