@@ -35,6 +35,25 @@ Options:
 
 The extractor reports invalid or out-of-range offsets instead of throwing. It currently indexes the text pool using JavaScript string offsets (UTF-16 code units); supplementary Unicode offset behavior remains a compatibility question and produces a warning when such characters occur.
 
+## Approximate page preview
+
+`extractUdfPagePreview(result)` creates a structured preview model from observed `content.xml` nodes. It preserves the sequence of paragraphs, nested tables, text ranges, supported character marks, embedded PNG image payloads, page breaks, and separately stored header/footer elements.
+
+```ts
+import { extractUdfPagePreview, readUdf } from "@udf-js/reader";
+
+const document = readUdf(new Uint8Array(await file.arrayBuffer()));
+const preview = extractUdfPagePreview(document);
+
+console.log(preview.pages);
+console.log(preview.pageFormat); // raw source attributes; no unit conversion
+console.log(preview.warnings);
+```
+
+Character marks are applied only when their values pass conservative checks. Numeric font sizes are shown as point-based approximations in the browser preview. Embedded images are displayed only when their payload has the expected PNG signature and remains within the preview limit; other payloads stay intact in the original archive and appear as placeholders.
+
+The page-format attributes, paragraph alignment codes, indentation, line spacing, and table span/border behavior are preserved or reported, not mapped to final geometry. The browser uses an A4-shaped paper canvas as a visual fallback. This is not exact pagination, an official print layout, or UYAP Editor equivalence. It must not be used to certify a legal filing or its presentation.
+
 ## Heuristic official-letter analysis
 
 `analyzeOfficialLetter(text)` accepts the readable text returned by `extractUdfPlainText(result)` and groups lines into likely fields: institutional heading, recipient, date, number, subject, reference, body, signature, attachments, and distribution. The result includes section line numbers, detected signals, and a low/medium/high confidence indicator.
