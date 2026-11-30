@@ -21,7 +21,7 @@ describe("parseXml", () => {
   it("rejects DTDs, mismatched tags, and excessive nesting", () => {
     expect(() => parseXml('<!DOCTYPE root [<!ENTITY x "x">]><root/>')).toThrow(/DOCTYPE/u);
     expect(() => parseXml("<root><child></root>")).toThrow(/does not match/u);
-    expect(() => parseXml("<root><a><b/></a></root>", { maxDepth: 2 })).toThrow(/nesting depth/u);
+    expect(() => parseXml("<root><a><b></b></a></root>", { maxDepth: 2 })).toThrow(/nesting depth/u);
   });
 
   it("rejects duplicate attributes and malformed XML", () => {
