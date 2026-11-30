@@ -341,6 +341,38 @@ function mapTable(
   };
 }
 
+
+function mapBlocks(
+  blocks: UdfPreviewBlock[],
+  assets: DocumentAsset[],
+  issues: UdfConversionIssue[],
+  path: string
+): DocumentBlock[] {
+  const output: DocumentBlock[] = [];
+  blocks.forEach((block, index) => {
+    const blockPath = path + "[" + index + "]";
+    switch (block.type) {
+      case "paragraph":
+        output.push(...mapParagraph(block, assets, issues, blockPath));
+        break;
+      case "pageBreak":
+        output.push({ type: "pageBreak" });
+        break;
+      case "image": {
+        const mapped = imageAsset(block, assets, issues, blockPath);
+        if (mapped) output.push(mapped);
+        break;
+      }
+      case "table":
+        output.push(mapTable(block, assets, issues, blockPath, (nested, nestedPath) =>
+          mapBlocks(nested, assets, issues, nestedPath)
+        ));
+        break;
+    }
+  });
+  return output;
+}
+
 const ALLOWED_CHILDREN: Record<string, ReadonlySet<string>> = {
   template: new Set(["content", "properties", "elements", "styles"]),
   properties: new Set(["pageFormat"]),
