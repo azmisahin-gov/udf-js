@@ -532,7 +532,8 @@ function parseBlocks(
         blocks.push({ type: "pageBreak" });
         break;
       case "content":
-      case "space": {
+      case "space":
+      case "tab": {
         const runs = collectInlines(element, pool, warnings, defaultMarks);
         if (runs.length) {
           blocks.push({
