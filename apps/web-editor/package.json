@@ -13,6 +13,7 @@
     "@udf-js/core": "workspace:*",
     "@udf-js/reader": "workspace:*",
     "@udf-js/renderer": "workspace:*",
+    "@udf-js/writer": "workspace:*",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
