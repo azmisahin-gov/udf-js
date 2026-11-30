@@ -25,7 +25,7 @@ describe("extractUdfPagePreview", () => {
       '<paragraph Alignment="2">' + range("Sayı: 123\n", ' bold="true" size="12" foreground="#112233"') + "</paragraph>",
       "<paragraph>" + range("Konu: Deneme\n") + "</paragraph>",
       "<paragraph>" + range("Açıklama metni\n") + "</paragraph>",
-      "<table tableName=\"Künye\" columnCount=\"2\"><row><cell><paragraph>" +
+      '<table tableName="Künye" columnCount="2" border="borderCell" borderWidth="1.5" borderColor="-16777216" borderSpec="15" borderStyle="borderStyle-solid"><row height="18"><cell colspan="2" align="vcenter" fillColor="16711680"><paragraph>' +
         range("Hücre A\n") + "</paragraph></cell><cell><paragraph>" +
         range("Hücre B\n") + "</paragraph></cell></row></table>",
       "<page-break/>",
@@ -60,6 +60,16 @@ describe("extractUdfPagePreview", () => {
     expect(table?.type).toBe("table");
     if (table?.type === "table") {
       expect(table.rows[0]?.cells).toHaveLength(2);
+      expect(table.rows[0]?.heightPt).toBe(18);
+      expect(table.rows[0]?.cells[0]).toMatchObject({
+        colSpan: 2,
+        verticalAlign: "middle",
+        backgroundColor: "#ff0000",
+        borderTop: "1.5pt solid #000000",
+        borderRight: "1.5pt solid #000000",
+        borderBottom: "1.5pt solid #000000",
+        borderLeft: "1.5pt solid #000000"
+      });
     }
 
     const secondPage = preview.pages[1]!;
@@ -92,6 +102,23 @@ describe("extractUdfPagePreview", () => {
     )).toBe(true);
   });
 
+  it("keeps nested tables inside their parent cell", () => {
+    const pool = "Dış\nİç\n";
+    const range = (value: string) =>
+      '<content startOffset="' + pool.indexOf(value) + '" length="' + value.length + '"/>';
+    const xml = '<template><content><![CDATA[' + pool + ']]></content><elements>' +
+      '<table><row><cell><paragraph>' + range("Dış\n") + '</paragraph>' +
+      '<table><row><cell><paragraph>' + range("İç\n") + '</paragraph></cell></row></table>' +
+      '</cell></row></table></elements></template>';
+    const result = readUdf(writeZipContainer({ "content.xml": xml }));
+    const preview = extractUdfPagePreview(result);
+    const outer = preview.pages[0]?.blocks[0];
+    expect(outer?.type).toBe("table");
+    if (outer?.type === "table") {
+      expect(outer.rows[0]?.cells[0]?.blocks.some((block) => block.type === "table")).toBe(true);
+    }
+  });
+
   it("uses a blank page model and warning when document elements are missing", () => {
     const result = readUdf(writeZipContainer({
       "content.xml": '<template format_id="1.8"><content><![CDATA[]]></content></template>'
@@ -106,7 +133,7 @@ describe("extractUdfPagePreview", () => {
     const pool = "";
     const xml = [
       "<template><content><![CDATA[" + pool + "]]></content><elements>",
-      '<image imageData="iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB" width="1" height="1"/>',
+      '<image imageData="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/A94AAAAASUVORK5CYII=" width="1" height="1"/>',
       "</elements></template>"
     ].join("");
     const result = readUdf(writeZipContainer({ "content.xml": xml }));
