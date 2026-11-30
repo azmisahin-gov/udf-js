@@ -228,9 +228,8 @@ function mapParagraph(
     }
 
     if (run.type === "tab") {
-      if (run.text === "\\t") {
-        flushText();
-        output.push({ type: "paragraph", runs: [{ type: "tab", text: "\\t" }] });
+      if (run.text === "\t") {
+        textRuns.push({ type: "tab", text: "\t" });
       } else {
         issues.push({
           code: "TAB_CHARACTER_UNEXPECTED",
