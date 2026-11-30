@@ -35,9 +35,24 @@ function previewParagraphStyle(block: Extract<UdfPreviewBlock, { type: "paragrap
 function renderPreviewInline(run: UdfPreviewInline, key: string): ReactNode {
   if (run.type === "image") {
     return (
-      <figure className="udf-preview-image" key={key}>
+      <figure
+        className="udf-preview-image"
+        key={key}
+        style={{
+          width: run.widthPt ? `${run.widthPt}pt` : undefined,
+          height: run.heightPt ? `${run.heightPt}pt` : undefined
+        }}
+      >
         {run.dataUrl ? (
-          <img src={run.dataUrl} alt={run.alt} loading="lazy" />
+          <img
+            src={run.dataUrl}
+            alt={run.alt}
+            loading="lazy"
+            style={{
+              width: run.widthPt ? `${run.widthPt}pt` : undefined,
+              height: run.heightPt ? `${run.heightPt}pt` : undefined
+            }}
+          />
         ) : (
           <span>{run.alt}</span>
         )}
@@ -81,6 +96,13 @@ function renderPreviewBlocks(blocks: UdfPreviewBlock[], prefix: string): ReactNo
       case "table":
         return (
           <table className="udf-preview-table" key={key}>
+            {block.columnWidthsPt && (
+              <colgroup>
+                {block.columnWidthsPt.map((width, columnIndex) => (
+                  <col key={`${key}-column-${columnIndex}`} style={{ width: `${width}pt` }} />
+                ))}
+              </colgroup>
+            )}
             <tbody>
               {block.rows.map((row, rowIndex) => (
                 <tr
@@ -113,7 +135,15 @@ function renderPreviewBlocks(blocks: UdfPreviewBlock[], prefix: string): ReactNo
         return (
           <figure className="udf-preview-image udf-preview-image-block" key={key}>
             {block.dataUrl ? (
-              <img src={block.dataUrl} alt={block.alt} loading="lazy" />
+              <img
+                src={block.dataUrl}
+                alt={block.alt}
+                loading="lazy"
+                style={{
+                  width: block.widthPt ? `${block.widthPt}pt` : undefined,
+                  height: block.heightPt ? `${block.heightPt}pt` : undefined
+                }}
+              />
             ) : (
               <span>{block.alt}</span>
             )}
@@ -325,7 +355,13 @@ export default function App() {
                     style={{
                       width: `${pagePreview.pageGeometry.widthMm}mm`,
                       minHeight: `${pagePreview.pageGeometry.heightMm}mm`,
-                      padding: `${pagePreview.pageGeometry.marginsPt.top}pt ${pagePreview.pageGeometry.marginsPt.right}pt ${pagePreview.pageGeometry.marginsPt.bottom}pt ${pagePreview.pageGeometry.marginsPt.left}pt`
+                      padding: `${pagePreview.pageGeometry.marginsPt.top}pt ${pagePreview.pageGeometry.marginsPt.right}pt ${pagePreview.pageGeometry.marginsPt.bottom}pt ${pagePreview.pageGeometry.marginsPt.left}pt`,
+                      fontFamily: pagePreview.defaultMarks.fontFamily ?? "Times New Roman",
+                      fontSize: pagePreview.defaultMarks.fontSizePt ? `${pagePreview.defaultMarks.fontSizePt}pt` : "11pt",
+                      color: pagePreview.defaultMarks.foreground,
+                      backgroundColor: pagePreview.defaultMarks.background,
+                      fontWeight: pagePreview.defaultMarks.bold ? "bold" : undefined,
+                      fontStyle: pagePreview.defaultMarks.italic ? "italic" : undefined
                     }}
                   >
                     {pagePreview.header.length > 0 && (
