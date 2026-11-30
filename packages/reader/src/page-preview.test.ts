@@ -29,7 +29,7 @@ describe("extractUdfPagePreview", () => {
       "<paragraph>" + range("Açıklama metni\n") + "</paragraph>",
       '<paragraph Numbered="true" NumberType="NUMBER_TYPE_ROMAN_BIG_DOT" ListId="case-list" ListLevel="0">' + range("Liste A\n") + "</paragraph>",
       '<paragraph Numbered="true" NumberType="NUMBER_TYPE_ROMAN_BIG_DOT" ListId="case-list" ListLevel="0">' + range("Liste B\n") + "</paragraph>",
-      '<table tableName="Künye" columnCount="2" columnSpans="120,180" border="borderCell" borderWidth="1.5" borderColor="-16777216" borderSpec="15" borderStyle="borderStyle-solid"><row height="18"><cell colspan="2" align="vcenter" fillColor="16711680"><paragraph>' +
+      '<table tableName="Künye" columnCount="3" columnSpans="120,180,200" border="borderCell" borderWidth="1.5" borderColor="-16777216" borderSpec="15" borderStyle="borderStyle-solid"><row height="18"><cell colspan="2" align="vcenter" fillColor="16711680"><paragraph>' +
         range("Hücre A\n") + "</paragraph></cell><cell><paragraph>" +
         range("Hücre B\n") + "</paragraph></cell></row></table>",
       "<page-break/>",
@@ -73,7 +73,7 @@ describe("extractUdfPagePreview", () => {
     if (table?.type === "table") {
       expect(table.rows[0]?.cells).toHaveLength(2);
       expect(table.rows[0]?.heightPt).toBe(18);
-      expect(table.columnWidthsPt).toEqual([120, 180]);
+      expect(table.columnWidthsPt).toEqual([120, 180, 200]);
       expect(table.rows[0]?.cells[0]).toMatchObject({
         colSpan: 2,
         verticalAlign: "middle",
