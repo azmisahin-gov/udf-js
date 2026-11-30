@@ -284,13 +284,92 @@ function collectInlines(
   return getXmlChildren(element).flatMap((child) => collectInlines(child, pool, warnings, marks));
 }
 
-function listMarker(attributes: Record<string, string>): string | undefined {
+interface UdfListState {
+  counters: Map<string, number>;
+  activeKey?: string;
+}
+
+function alphaLabel(value: number, uppercase: boolean): string {
+  let number = Math.max(1, Math.trunc(value));
+  let label = "";
+  while (number > 0) {
+    number -= 1;
+    label = String.fromCharCode((uppercase ? 65 : 97) + (number % 26)) + label;
+    number = Math.floor(number / 26);
+  }
+  return label;
+}
+
+function romanLabel(value: number): string {
+  let number = Math.max(1, Math.min(3999, Math.trunc(value)));
+  const pairs: Array<[number, string]> = [
+    [1000, "M"], [900, "CM"], [500, "D"], [400, "CD"],
+    [100, "C"], [90, "XC"], [50, "L"], [40, "XL"],
+    [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]
+  ];
+  let label = "";
+  for (const [amount, symbol] of pairs) {
+    while (number >= amount) {
+      label += symbol;
+      number -= amount;
+    }
+  }
+  return label;
+}
+
+function listMarker(
+  attributes: Record<string, string>,
+  state: UdfListState,
+  warnings: Set<string>
+): string | undefined {
   const bulleted = enabled(attributes.Bulleted);
   const numbered = enabled(attributes.Numbered);
-  if (!bulleted && !numbered) return undefined;
-  // NumberType/BulletType/ListLevel are retained in raw attributes. Their
-  // complete enum and restart semantics are not decoded in this preview.
-  return bulleted ? "• " : "1. ";
+  if (!bulleted && !numbered) {
+    state.activeKey = undefined;
+    state.counters.delete("anonymous");
+    return undefined;
+  }
+
+  const level = finiteAttribute(attributes, ["ListLevel"], 0, 32) ?? 0;
+  const listId = attributes.ListId?.trim() || "anonymous";
+  const key = listId + ":" + level + ":" + (numbered ? "number" : "bullet");
+  state.activeKey = key;
+
+  if (bulleted) {
+    const bulletType = attributes.BulletType ?? "BULLET_TYPE_ELLIPSE";
+    const bullets: Record<string, string> = {
+      BULLET_TYPE_ELLIPSE: "•",
+      BULLET_TYPE_RECTANGLE: "■",
+      BULLET_TYPE_ARROW: "➤",
+      BULLET_TYPE_DIAMOND: "◆",
+      BULLET_TYPE_DIAMOND_2: "◊",
+      BULLET_TYPE_TRIANGLE: "▲",
+      BULLET_TYPE_RECTANGLE_D: "□"
+    };
+    if (!bullets[bulletType]) warnings.add("An unknown BulletType value was preserved; a default bullet was shown.");
+    return (bullets[bulletType] ?? "•") + " ";
+  }
+
+  const count = (state.counters.get(key) ?? 0) + 1;
+  state.counters.set(key, count);
+  const numberType = attributes.NumberType ?? "NUMBER_TYPE_NUMBER_DOT";
+  let value: string;
+  switch (numberType) {
+    case "NUMBER_TYPE_NUMBER_PARENTHESIS": value = count + ")"; break;
+    case "NUMBER_TYPE_CHAR_SMALL_DOT": value = alphaLabel(count, false) + "."; break;
+    case "NUMBER_TYPE_CHAR_SMALL_PARENTHESIS": value = alphaLabel(count, false) + ")"; break;
+    case "NUMBER_TYPE_CHAR_BIG_DOT": value = alphaLabel(count, true) + "."; break;
+    case "NUMBER_TYPE_CHAR_BIG_PARENTHESIS": value = alphaLabel(count, true) + ")"; break;
+    case "NUMBER_TYPE_ROMAN_SMALL_DOT": value = romanLabel(count).toLowerCase() + "."; break;
+    case "NUMBER_TYPE_ROMAN_SMALL_PARENTHESIS": value = romanLabel(count).toLowerCase() + ")"; break;
+    case "NUMBER_TYPE_ROMAN_BIG_DOT": value = romanLabel(count) + "."; break;
+    case "NUMBER_TYPE_ROMAN_BIG_PARENTHESIS": value = romanLabel(count) + ")"; break;
+    case "NUMBER_TYPE_NUMBER_DOT": value = count + "."; break;
+    default:
+      warnings.add("An unknown NumberType value was preserved; decimal numbering was shown.");
+      value = count + ".";
+  }
+  return value + " ";
 }
 
 function finiteAttribute(
@@ -321,9 +400,11 @@ function parseAlignment(value: string | undefined): UdfPreviewAlignment | undefi
 function parseParagraph(
   element: XmlElement,
   pool: UdfTextPoolView,
-  warnings: Set<string>
+  warnings: Set<string>,
+  defaultMarks: UdfPreviewMarks,
+  listState: UdfListState
 ): UdfPreviewParagraph {
-  const marks = mergeMarks({}, element.attributes);
+  const marks = mergeMarks(defaultMarks, element.attributes);
   const runs = getXmlChildren(element).flatMap((child) => collectInlines(child, pool, warnings, marks));
   const alignmentCode = element.attributes.Alignment;
   const lineSpacing = finiteAttribute(element.attributes, ["LineSpacing"], -0.9, 3);
@@ -339,7 +420,7 @@ function parseParagraph(
     spaceBeforePt: finiteAttribute(element.attributes, ["SpaceAbove", "SpaceBefore"], 0, 720),
     spaceAfterPt: finiteAttribute(element.attributes, ["SpaceBelow", "SpaceAfter"], 0, 720),
     attributes: { ...element.attributes },
-    listMarker: listMarker(element.attributes)
+    listMarker: listMarker(element.attributes, listState, warnings)
   };
 }
 
@@ -351,7 +432,9 @@ function parseTableCell(
   cell: XmlElement,
   pool: UdfTextPoolView,
   warnings: Set<string>,
-  inheritedAttributes: Record<string, string>
+  inheritedAttributes: Record<string, string>,
+  defaultMarks: UdfPreviewMarks,
+  listState: UdfListState
 ): UdfPreviewTableCell {
   const attributes = { ...inheritedAttributes, ...cell.attributes };
   const colSpan = finiteAttribute(attributes, ["colspan"], 1, 100);
@@ -379,7 +462,7 @@ function parseTableCell(
   };
 
   return {
-    blocks: parseBlocks(cell, pool, warnings),
+    blocks: parseBlocks(cell, pool, warnings, defaultMarks, listState),
     attributes: { ...attributes },
     colSpan,
     rowSpan,
@@ -395,13 +478,15 @@ function parseTableCell(
 function parseTable(
   element: XmlElement,
   pool: UdfTextPoolView,
-  warnings: Set<string>
+  warnings: Set<string>,
+  defaultMarks: UdfPreviewMarks,
+  listState: UdfListState
 ): UdfPreviewTable {
   const rows = getXmlChildren(element, "row").map((row) => ({
     attributes: { ...row.attributes },
     heightPt: finiteAttribute(row.attributes, ["height"], 0, 1000),
     cells: getXmlChildren(row, "cell").map((cell) =>
-      parseTableCell(cell, pool, warnings, { ...element.attributes, ...row.attributes })
+      parseTableCell(cell, pool, warnings, { ...element.attributes, ...row.attributes }, defaultMarks, listState)
     )
   }));
 
@@ -415,16 +500,18 @@ function parseTable(
 function parseBlocks(
   parent: XmlElement,
   pool: UdfTextPoolView,
-  warnings: Set<string>
+  warnings: Set<string>,
+  defaultMarks: UdfPreviewMarks = {},
+  listState: UdfListState = { counters: new Map() }
 ): UdfPreviewBlock[] {
   const blocks: UdfPreviewBlock[] = [];
   for (const element of getXmlChildren(parent)) {
     switch (element.name) {
       case "paragraph":
-        blocks.push(parseParagraph(element, pool, warnings));
+        blocks.push(parseParagraph(element, pool, warnings, defaultMarks, listState));
         break;
       case "table":
-        blocks.push(parseTable(element, pool, warnings));
+        blocks.push(parseTable(element, pool, warnings, defaultMarks, listState));
         break;
       case "image":
         blocks.push(parseImage(element, warnings));
@@ -434,7 +521,7 @@ function parseBlocks(
         break;
       case "content":
       case "space": {
-        const runs = collectInlines(element, pool, warnings);
+        const runs = collectInlines(element, pool, warnings, defaultMarks);
         if (runs.length) {
           blocks.push({
             type: "paragraph",
@@ -532,16 +619,28 @@ export function extractUdfPagePreview(
       footer: [],
       pageFormat,
       pageGeometry,
+      defaultMarks: {},
       offsetUnit,
       warnings: ["The template has no elements section for page preview.", ...missingElementsWarnings]
     };
   }
 
+  const resolverName = elements.attributes.resolver;
+  const stylesElement = getXmlChild(document.xml.root, "styles");
+  const resolverStyle = resolverName && stylesElement
+    ? getXmlChildren(stylesElement, "style").find((style) => style.attributes.name === resolverName)
+    : undefined;
+  const defaultMarks = resolverStyle ? mergeMarks({}, resolverStyle.attributes) : {};
+  if (resolverName && !resolverStyle) {
+    warnings.add("The elements resolver did not match a named style; page text uses the browser fallback font.");
+  }
+  const listState: UdfListState = { counters: new Map() };
+
   const header = getXmlChildren(elements, "header").flatMap((element) =>
-    parseBlocks(element, pool, warnings)
+    parseBlocks(element, pool, warnings, defaultMarks, listState)
   );
   const footer = getXmlChildren(elements, "footer").flatMap((element) =>
-    parseBlocks(element, pool, warnings)
+    parseBlocks(element, pool, warnings, defaultMarks, listState)
   );
 
   const pages: UdfPreviewPage[] = [{ blocks: [] }];
@@ -551,7 +650,7 @@ export function extractUdfPagePreview(
       pages.push({ blocks: [] });
       continue;
     }
-    pages[pages.length - 1]!.blocks.push(...parseBlocks({ ...elements, children: [element] }, pool, warnings));
+    pages[pages.length - 1]!.blocks.push(...parseBlocks({ ...elements, children: [element] }, pool, warnings, defaultMarks, listState));
   }
 
   while (pages.length > 1 && pages.at(-1)!.blocks.length === 0) pages.pop();
