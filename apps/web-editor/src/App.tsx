@@ -267,7 +267,7 @@ export default function App() {
     () => loaded ? inspectUdfSourcePreservation(loaded.result) : null,
     [loaded]
   );
-  const sourceTextPoolHasCarriageReturns = (loaded?.result.contentTextPool ?? "").includes("\\r");
+  const sourceTextPoolHasCarriageReturns = (loaded?.result.contentTextPool ?? "").includes("\r");
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
