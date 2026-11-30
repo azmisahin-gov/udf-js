@@ -13,7 +13,7 @@
 
 - [x] Define initial document, page, block, run, style, and asset types.
 - [x] Define basic paragraph and page-break helper APIs.
-- [ ] Expand the model for recursive tables, images, page headers/footers, and unknown extensions without losing source details.
+- [x] Expand the model for recursive tables, images, page headers/footers, paragraph spacing and rich text/table formatting.
 
 ## Phase 2 — Reader
 
@@ -43,7 +43,8 @@
 - [x] Recursive tables, merged cells, and nested tables in the normalized Writer model.
 - [x] PNG/JPEG/GIF image asset embedding with signature checks and dimensions.
 - [x] Page breaks and common list markers in the preview layer.
-- [ ] Headers, footers, page numbering, and full table-cell formatting in the normalized model and Writer.
+- [x] Model and serialize page headers/footers, common rich text marks, paragraph indentation/spacing, and common table-cell formatting.
+- [ ] Dynamic page numbering, tab-stop positioning, and heterogeneous per-edge table borders.
 - [x] Add an approximate page preview model for observed paragraphs, resolver styles, lists, character marks, recursive tables, image formats, headers/footers, page geometry and page breaks.
 - [ ] Verify page geometry, orientation, alignment codes, spacing, list semantics, and table pagination against official-editor fixtures.
 
@@ -69,4 +70,4 @@
 
 ## Current release boundary
 
-The project now has an experimental, source-preserving reader, local browser inspector, and a first Writer for new normalized A4 documents. It can derive a normalized model from a limited supported subset only after explicit lossy-conversion approval. It cannot yet edit an uploaded UDF while preserving unsupported source extensions, and it has not been declared compatible with every UYAP Editor version. Verify generated output in the official editor before operational use.
+The project now has an experimental, source-preserving reader, local browser inspector, and a Writer for supported normalized A4 documents including page sections and common rich formatting. The guarded adapter maps these features while requiring explicit lossy-conversion approval for remaining unsupported source details. It cannot yet edit an uploaded UDF while preserving unsupported source extensions, and it has not been declared compatible with every UYAP Editor version. Verify generated output in the official editor before operational use.
