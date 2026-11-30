@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { writeZipContainer } from "@udf-js/container";
-import { getOriginalContentXml, readUdf, writeOriginalUdf } from "./index.js";
+import { extractUdfPlainText, getOriginalContentXml, readUdf, writeOriginalUdf } from "./index.js";
 
 const contentXml = [
   '<?xml version="1.0" encoding="UTF-8"?>',
@@ -34,5 +34,61 @@ describe("readUdf", () => {
   it("rejects DTD declarations rather than resolving external resources", () => {
     const xml = '<!DOCTYPE template SYSTEM "https://example.invalid/external.dtd"><template format_id="1.8"/>';
     expect(() => readUdf(writeZipContainer({ "content.xml": xml }))).toThrow(/DOCTYPE/u);
+  });
+});
+
+
+describe("extractUdfPlainText", () => {
+  it("renders header, paragraphs, table cells and footer as readable text", () => {
+    const pool = "T.C.\\nBAŞSAVCILIĞI\\nKonu: Bilgi\\nBirinci paragraf\\nİkinci paragraf\\nHücre A\\nHücre B\\nAlt bilgi\\n";
+    const range = (value: string) =>
+      '<content startOffset="' + pool.indexOf(value) + '" length="' + value.length + '"/>';
+
+    const xml = [
+      '<template format_id="1.8">',
+      '<content><![CDATA[' + pool + ']]></content>',
+      '<elements>',
+      '<header><paragraph>' + range("T.C.\\n") + '</paragraph></header>',
+      '<paragraph>' + range("BAŞSAVCILIĞI\\n") + '</paragraph>',
+      '<paragraph>' + range("Konu: Bilgi\\n") + '</paragraph>',
+      '<paragraph>' + range("Birinci paragraf\\n") + '</paragraph>',
+      '<paragraph>' + range("İkinci paragraf\\n") + '</paragraph>',
+      '<table><row><cell><paragraph>' + range("Hücre A\\n") + '</paragraph></cell>',
+      '<cell><paragraph>' + range("Hücre B\\n") + '</paragraph></cell></row></table>',
+      '<footer><paragraph>' + range("Alt bilgi\\n") + '</paragraph></footer>',
+      '</elements><styles/></template>'
+    ].join("");
+
+    const result = readUdf(writeZipContainer({ "content.xml": xml }));
+    const plain = extractUdfPlainText(result);
+    expect(plain.warnings).toEqual([]);
+    expect(plain.text).toBe([
+      "Üst bilgi:\\nT.C.",
+      "BAŞSAVCILIĞI\\nKonu: Bilgi\\nBirinci paragraf\\nİkinci paragraf",
+      "Hücre A | Hücre B",
+      "Alt bilgi:\\nAlt bilgi"
+    ].join("\\n\\n"));
+  });
+
+  it("can omit page headers and footers", () => {
+    const pool = "Üst\\nGövde\\nAlt\\n";
+    const range = (value: string) =>
+      '<content startOffset="' + pool.indexOf(value) + '" length="' + value.length + '"/>';
+    const xml = '<template><content><![CDATA[' + pool + ']]></content><elements>' +
+      '<header><paragraph>' + range("Üst\\n") + '</paragraph></header>' +
+      '<paragraph>' + range("Gövde\\n") + '</paragraph>' +
+      '<footer><paragraph>' + range("Alt\\n") + '</paragraph></footer>' +
+      '</elements></template>';
+    const result = readUdf(writeZipContainer({ "content.xml": xml }));
+    expect(extractUdfPlainText(result, { includeHeadersAndFooters: false }).text).toBe("Gövde");
+  });
+
+  it("reports ranges outside the text pool instead of crashing", () => {
+    const xml = '<template><content><![CDATA[Az]]></content><elements><paragraph>' +
+      '<content startOffset="4" length="12"/></paragraph></elements></template>';
+    const result = readUdf(writeZipContainer({ "content.xml": xml }));
+    const plain = extractUdfPlainText(result);
+    expect(plain.text).toBe("");
+    expect(plain.warnings.some((warning) => warning.includes("outside the content text pool"))).toBe(true);
   });
 });
