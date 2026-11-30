@@ -47,4 +47,42 @@ describe("renderToHtml", () => {
     expect(html).toContain("border-top:1pt solid #000000");
     expect(html).toContain("width:120pt");
   });
+
+  it("renders literal tabs, page-number placeholders and independent cell-edge styles", () => {
+    const document = createDocument();
+    document.footerAttributes = {
+      "pageNumber-spec": "BSP32_40",
+      "pageNumber-foreStr": "Sayfa ",
+      "pageNumber-afterStr": " / toplam"
+    };
+    document.blocks.push({
+      type: "paragraph",
+      tabStops: [{ position: 36, alignmentCode: 0, leaderCode: 0 }],
+      runs: [
+        { type: "text", text: "A" },
+        { type: "tab", text: "\t" },
+        { type: "text", text: "B" }
+      ]
+    });
+    document.blocks.push({
+      type: "table",
+      rows: [{
+        cells: [{
+          borders: {
+            top: { width: 1, style: "solid", color: "#000000" },
+            bottom: { width: 2, style: "dashed", color: "#ff0000" }
+          },
+          blocks: [{ type: "paragraph", runs: [{ type: "text", text: "Kenarlar" }] }]
+        }]
+      }]
+    });
+
+    const html = renderToHtml(document);
+    expect(html).toContain('class="udf-tab"');
+    expect(html).toContain('class="udf-page-number"');
+    expect(html).toContain("Sayfa [Sayfa numarası] / toplam");
+    expect(html).toContain("border-top:1pt solid #000000");
+    expect(html).toContain("border-bottom:2pt dashed #ff0000");
+  });
+
 });
