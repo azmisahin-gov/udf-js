@@ -24,7 +24,8 @@
 - [x] Preserve original content.xml source, unknown XML nodes/attributes, and all archive entry payloads.
 - [x] Provide a no-edit export that returns the exact original UDF bytes.
 - [x] Extract readable plain text from shared text-pool offsets, preserving paragraph order and flattening table cells with separators.
-- [ ] Map verified UDF structures to a normalized document model.
+- [x] Add a guarded adapter for a limited supported subset; report unsupported source structures and require explicit lossy-conversion approval.
+- [ ] Map remaining verified UDF structures to the normalized model without losing source details.
 - [ ] Add reader tests against sanitized exports from multiple official UYAP Editor versions.
 
 ## Phase 3 — Writer
@@ -32,7 +33,8 @@
 - [x] Define the writer API contract.
 - [x] Serialize the supported normalized A4 structures to UDF 1.8 XML/ZIP, rejecting unsupported page sizes and unknown extensions by default.
 - [x] Implement code-point offset calculation with explicit supplementary-Unicode test cases.
-- [ ] Map Reader source XML to the normalized model without losing unsupported nodes.
+- [x] Map a supported Reader subset to the normalized model with explicit loss reporting and opt-in.
+- [ ] Preserve unsupported source nodes and archive entries through an editable read/write cycle.
 - [ ] Produce modified containers that open in the official editor.
 - [ ] Add semantic round-trip and compatibility tests.
 
@@ -52,7 +54,8 @@
 - [x] Show a readable plain-text view with copy support, table separators, and separate header/footer text.
 - [x] Show heuristic official-letter field groups with confidence and a plain-text fallback.
 - [x] Download the original UDF unchanged.
-- [ ] Rich-text editing and document model adapter.
+- [x] Add the first guarded document model adapter with issue reporting.
+- [ ] Rich-text editing and complete document model adapter.
 - [x] Show an approximate page preview from observed XML structure with explicit unresolved-setting warnings.
 - [ ] Reproduce exact page geometry and pagination from verified UYAP Editor mappings.
 - [ ] Import/export for edited UDF documents after Writer validation.
@@ -66,4 +69,4 @@
 
 ## Current release boundary
 
-The project now has an experimental, source-preserving reader, local browser inspector, and a first Writer for new normalized A4 documents. It cannot yet edit an uploaded UDF while preserving unsupported source extensions, and it has not been declared compatible with every UYAP Editor version. Verify generated output in the official editor before operational use.
+The project now has an experimental, source-preserving reader, local browser inspector, and a first Writer for new normalized A4 documents. It can derive a normalized model from a limited supported subset only after explicit lossy-conversion approval. It cannot yet edit an uploaded UDF while preserving unsupported source extensions, and it has not been declared compatible with every UYAP Editor version. Verify generated output in the official editor before operational use.
