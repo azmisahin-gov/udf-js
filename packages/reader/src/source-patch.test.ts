@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeUtf8, readZipContainer, writeZipContainer } from "@udf-js/container";
-import { readUdf } from "./index.js";
+import { extractUdfPlainText, readUdf } from "./index.js";
 import {
   inspectUdfSourcePreservation,
   insertUdfParagraph,
