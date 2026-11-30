@@ -344,7 +344,7 @@ export default function App() {
           <button type="button" className="download-button" onClick={downloadDraftUdf} disabled={generating}>
             {generating ? "UDF oluşturuluyor…" : "Yeni UDF oluştur ve indir"}
           </button>
-          <span className="draft-hint">Çıktı: yeni-belge.udf · mevcut dosyadan bağımsız</span>
+          <span className="draft-hint">Çıktı: {(draftName.trim().replace(/[\\/:*?"<>|]+/gu, "-").replace(/\\.udf$/iu, "") || "yeni-belge") + ".udf"} · mevcut dosyadan bağımsız</span>
         </div>
         {draftMessage && <p className="draft-message" role="status">{draftMessage}</p>}
         {draftError && <p className="draft-error" role="alert">{draftError}</p>}
