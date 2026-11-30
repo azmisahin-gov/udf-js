@@ -237,6 +237,7 @@ function renderBlock(
         .join("\n");
     case "content":
     case "space":
+    case "tab":
       return inlineText(element, pool, warnings, options.imagePlaceholder);
     default:
       return getXmlChildren(element)
@@ -312,3 +313,5 @@ export function extractUdfPlainText(
 export * from "./official-letter.js";
 
 export * from "./page-preview.js";
+
+export type { UdfOffsetUnit } from "./text-pool.js";
