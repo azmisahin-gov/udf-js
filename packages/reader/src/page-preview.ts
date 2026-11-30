@@ -73,6 +73,7 @@ export interface UdfPreviewTable {
   type: "table";
   rows: UdfPreviewTableRow[];
   attributes: Readonly<Record<string, string>>;
+  /** Source columnSpans values, treated as point-like preview widths. */
   columnWidthsPt?: number[];
 }
 
@@ -490,10 +491,21 @@ function parseTable(
     )
   }));
 
+  const columnWidthsPt = element.attributes.columnSpans
+    ?.split(",")
+    .slice(0, 100)
+    .map((part) => Number(part.trim()))
+    .filter((value) => Number.isFinite(value) && value > 0 && value <= 3000);
+
+  if (element.attributes.columnSpans && (!columnWidthsPt || columnWidthsPt.length === 0)) {
+    warnings.add("A table columnSpans value could not be interpreted; automatic column widths are used.");
+  }
+
   return {
     type: "table",
     rows,
-    attributes: { ...element.attributes }
+    attributes: { ...element.attributes },
+    ...(columnWidthsPt && columnWidthsPt.length > 0 ? { columnWidthsPt } : {})
   };
 }
 
