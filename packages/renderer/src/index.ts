@@ -1,4 +1,4 @@
-import type { DocumentBlock, TextRun, UdfDocument } from "@udf-js/core";
+import type { DocumentBlock, ParagraphRun, UdfDocument } from "@udf-js/core";
 
 function escapeHtml(value: string): string {
   return value
@@ -9,7 +9,8 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function renderRun(run: TextRun): string {
+function renderRun(run: ParagraphRun): string {
+  if (run.type === "tab") return '<span class="udf-tab" style="white-space:pre">\\t</span>';
   let html = escapeHtml(run.text);
   const marks = run.marks;
   if (marks?.bold) html = "<strong>" + html + "</strong>";
@@ -61,10 +62,17 @@ function renderBlock(block: DocumentBlock, inheritedBorder?: import("@udf-js/cor
           const styles: string[] = [];
           if (cell.verticalAlign) styles.push("vertical-align:" + (cell.verticalAlign === "middle" ? "middle" : cell.verticalAlign));
           if (cell.backgroundColor) styles.push("background-color:" + cell.backgroundColor);
-          const edgeBorder = borderCss(cell.border ?? inheritedBorder);
-          if (edgeBorder) {
-            const edges = cell.border?.edges ?? inheritedBorder?.edges ?? ["top", "right", "bottom", "left"];
-            for (const edge of edges) styles.push("border-" + edge + ":" + edgeBorder);
+          if (cell.borders) {
+            for (const edge of ["top", "right", "bottom", "left"] as const) {
+              const edgeBorder = borderCss(cell.borders[edge] as import("@udf-js/core").TableBorder | undefined);
+              if (edgeBorder) styles.push("border-" + edge + ":" + edgeBorder);
+            }
+          } else {
+            const edgeBorder = borderCss(cell.border ?? inheritedBorder);
+            if (edgeBorder) {
+              const edges = cell.border?.edges ?? inheritedBorder?.edges ?? ["top", "right", "bottom", "left"];
+              for (const edge of edges) styles.push("border-" + edge + ":" + edgeBorder);
+            }
           }
           const style = styles.length ? ' style="' + escapeHtml(styles.join(";")) + '"' : "";
           return '<td colspan="' + (cell.colSpan ?? 1) + '" rowspan="' + (cell.rowSpan ?? 1) + '"' + style + ">" +
@@ -76,6 +84,15 @@ function renderBlock(block: DocumentBlock, inheritedBorder?: import("@udf-js/cor
       return '<figure class="udf-image-placeholder" data-asset-id="' + escapeHtml(block.assetId) + '">' +
         escapeHtml(block.alt ?? "Image asset") + "</figure>";
   }
+}
+
+function renderPageNumberPlaceholder(attributes: Readonly<Record<string, string>>, section: string): string {
+  const spec = attributes["pageNumber-spec"];
+  if (!spec) return "";
+  const before = attributes["pageNumber-foreStr"] ?? "";
+  const after = attributes["pageNumber-afterStr"] ?? "";
+  return '<span class="udf-page-number" data-section="' + section + '" data-spec="' + escapeHtml(spec) + '">' +
+    escapeHtml(before) + "[Sayfa numarası]" + escapeHtml(after) + "</span>";
 }
 
 export function renderToHtml(document: UdfDocument): string {
