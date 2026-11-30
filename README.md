@@ -10,6 +10,7 @@ A TypeScript toolkit for inspecting, reading, and experimentally creating UDF do
 - Extract readable plain text in document order, with paragraph breaks, table-cell separators, and separate header/footer sections.
 - Group likely Turkish official-letter fields (such as number, subject, recipient, reference, signature, attachments, and distribution) with explicit heuristic confidence and a plain-text fallback.
 - Build an approximate, source-aware page preview with page breaks, headers/footers, resolver-selected base styles, recursive tables, common lists, ARGB colors, and PNG/JPEG/GIF image previews.
+- Convert a supported subset of source UDF structures into the normalized core model through a guarded adapter that reports every detected omission and requires explicit lossy-conversion approval.
 - Create new UDF 1.8 ZIP files from the normalized core model, with A4 page settings, paragraph marks, recursive tables, page breaks, and PNG/JPEG/GIF assets. Unsupported page sizes and unknown XML extensions are rejected by default.
 - Create a basic A4 UDF directly in the browser from plain text, with selectable page orientation and paragraph alignment.
 - Preflight ZIP central-directory metadata, archive entry count, declared expansion size, duplicate paths, encryption flags, compression methods, and unsafe paths before extraction.
@@ -23,7 +24,7 @@ A TypeScript toolkit for inspecting, reading, and experimentally creating UDF do
 - `packages/core` — runtime-neutral document model and primitives.
 - `packages/xml` — source-preserving, bounded XML parser and helpers.
 - `packages/container` — ZIP preflight, extraction and archive writing primitives.
-- `packages/reader` — source-preserving UDF reader.
+- `packages/reader` — source-preserving UDF reader, approximate preview, and guarded conversion into the normalized model.
 - `packages/writer` — experimental UDF 1.8 XML/ZIP serializer for supported normalized structures.
 - `packages/validator` — normalized document model validation.
 - `packages/renderer` — HTML rendering for the normalized model.
@@ -77,7 +78,7 @@ const udfBytes = await writeUdf(draft);
 
 ## Important compatibility boundary
 
-The supplied ten-file corpus demonstrates UDF 1.8 templates, shared text pools, offsets, paragraphs, tables, nested tables, images, headers/footers, page breaks, styles, and optional metadata. It does not establish every offset unit, enum meaning, measurement unit, or editor-version variant. The Reader therefore exposes a generic XML tree and original source instead of flattening structures into an incomplete editor model.
+The supplied ten-file corpus demonstrates UDF 1.8 templates, shared text pools, offsets, paragraphs, tables, nested tables, images, headers/footers, page breaks, styles, and optional metadata. It does not establish every offset unit, enum meaning, measurement unit, or editor-version variant. The Reader therefore exposes a generic XML tree and original source alongside a guarded adapter for a limited normalized subset. Unsupported structures are reported; the adapter does not claim lossless conversion.
 
 The Writer can create new UDF 1.8 archives from the normalized core model, but it is not yet a source-preserving edit operation for uploaded files. It rejects unknown XML extensions by default, supports A4 only, and does not model headers/footers, page-number fields, tab stops, or every table/text property. Semantic read/edit/write round-trip compatibility and official UYAP Editor interoperability remain unverified. The page preview is approximate; exact pagination and full UYAP Editor equivalence remain unverified.
 
