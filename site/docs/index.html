@@ -22,10 +22,10 @@ li{margin:7px 0}code{background:#f1f4f8;padding:2px 5px;border-radius:4px}
 <ul>
 <li><code>@udf-js/core</code>: temel doküman modeli ve paragraf yardımcıları hazır.</li>
 <li><code>@udf-js/container</code>: ZIP container yardımcıları hazır; UDF paket profili örnek dosyalarla incelendi.</li>
-<li><code>@udf-js/reader</code>: container inceleme prototipi hazır; anlamsal UDF parse işlemi beklemede.</li>
+<li><code>@udf-js/reader</code>: ZIP ön kontrolü, güvenli XML ayrıştırma ve özgün kaynağı koruyan UDF Reader hazır.</li>
 <li><code>@udf-js/writer</code>: yazıcı arayüz sözleşmesi tanımlı; UDF serileştirme beklemede.</li>
 <li><code>@udf-js/renderer</code>: temel belge modeli için HTML render prototipi hazır.</li>
-<li>Web Editor: metin taslağı ve önizleme prototipi.</li>
+<li>Web Editor: tarayıcı içinde yerel UDF açma, arşiv/metin havuzu/XML inceleme ve özgün dosyayı aynen indirme.</li>
 </ul>
 
 <h2>UDF format araştırması</h2>
@@ -35,7 +35,9 @@ li{margin:7px 0}code{background:#f1f4f8;padding:2px 5px;border-radius:4px}
 <li><a href="https://github.com/azmisahin-gov/udf-js/blob/main/docs/format-spec/official-template-sources.md">Resmî belge örnekleri ve yazışma kuralları</a></li>
 </ul>
 
-<p class="note"><strong>Uyumluluk:</strong> Örnekler UDF 1.8 yapısını geniş ölçüde gösteriyor ancak resmî ve eksiksiz bir UDF şeması değildir. Offset birimleri, bazı enum değerleri, sayfa ölçü birimleri ve bütün tablo/görsel davranışları doğrulanmalıdır. Ham hukuki belgeler public repository'ye eklenmez.</p>
+<p><a href="https://github.com/azmisahin-gov/udf-js/blob/main/docs/reader-api.md">Reader API ve güvenlik sınırları</a> · <a href="https://github.com/azmisahin-gov/udf-js/blob/main/docs/development-roadmap.md">Geliştirme yol haritası</a></p>
+
+<p class="note"><strong>Uyumluluk:</strong> Reader mevcut örneklerde doğrulanan ZIP/XML yapısını koruyarak okur; henüz değiştirilmiş belgeyi yazmaz. Örnekler UDF 1.8 yapısını geniş ölçüde gösteriyor ancak resmî ve eksiksiz bir UDF şeması değildir. Offset birimleri, bazı enum değerleri, sayfa ölçü birimleri ve bütün tablo/görsel davranışları doğrulanmalıdır. Ham hukuki belgeler public repository'ye eklenmez.</p>
 
 <h2>Kaynaklar</h2>
 <p><a href="https://github.com/azmisahin-gov/udf-js">GitHub repository</a> · <a href="../editor/">Web editor</a></p>
