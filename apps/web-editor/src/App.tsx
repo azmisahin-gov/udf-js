@@ -1,8 +1,10 @@
 import { useMemo, useState, type ChangeEvent } from "react";
 import {
+  analyzeOfficialLetter,
   extractUdfPlainText,
   readUdf,
   writeOriginalUdf,
+  type OfficialLetterAnalysis,
   type UdfPlainTextResult,
   type UdfReadResult
 } from "@udf-js/reader";
@@ -21,6 +23,10 @@ export default function App() {
   const plainText: UdfPlainTextResult | null = useMemo(
     () => loaded ? extractUdfPlainText(loaded.result) : null,
     [loaded]
+  );
+  const letterAnalysis: OfficialLetterAnalysis | null = useMemo(
+    () => plainText ? analyzeOfficialLetter(plainText.text) : null,
+    [plainText]
   );
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -137,6 +143,49 @@ export default function App() {
           {plainText?.warnings.map((warning) => (
             <section className="warning-banner" role="status" key={warning}>{warning}</section>
           ))}
+
+          {letterAnalysis && (
+            <section className="panel letter-analysis-panel" aria-label="Resmî yazı alanları analizi">
+              <div className="panel-heading">
+                <div>
+                  <h2>Belge yapısı analizi</h2>
+                  <p>Sayı, konu, muhatap, ilgi, gövde, imza, ek ve dağıtım alanları için yardımcı tespit.</p>
+                </div>
+                <span className={`panel-tag confidence-${letterAnalysis.confidence}`}>
+                  {letterAnalysis.isLikelyOfficialLetter
+                    ? `Üst yazı olasılığı · ${letterAnalysis.confidence === "high" ? "yüksek" : "orta"}`
+                    : "Yapı kesinleşmedi"}
+                </span>
+              </div>
+              {letterAnalysis.isLikelyOfficialLetter ? (
+                <div className="letter-sections">
+                  {letterAnalysis.sections.map((section, index) => (
+                    <article
+                      className={`letter-section letter-section-${section.kind}`}
+                      key={`${section.kind}-${section.lineStart}-${index}`}
+                    >
+                      <div className="letter-section-heading">
+                        <strong>{section.label}</strong>
+                        <small>Satır {section.lineStart}{section.lineEnd !== section.lineStart ? `–${section.lineEnd}` : ""}</small>
+                      </div>
+                      <p>{section.text}</p>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="letter-analysis-note">
+                  Bir resmî üst yazıyı doğrulayacak yeterli işaret bulunamadı. Metin, yanlış alanlara
+                  ayrılmaması için aşağıda özgün okuma sırasıyla gösteriliyor.
+                </p>
+              )}
+              {letterAnalysis.detectedSignals.length > 0 && (
+                <p className="detected-signals">Tespit edilen işaretler: {letterAnalysis.detectedSignals.join(" · ")}</p>
+              )}
+              <ul className="letter-analysis-warnings">
+                {letterAnalysis.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+              </ul>
+            </section>
+          )}
 
           <section className="panel plain-text-panel">
             <div className="panel-heading">
