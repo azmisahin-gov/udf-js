@@ -1,0 +1,341 @@
+import { getXmlChild, getXmlChildren, getXmlText, type XmlElement } from "@udf-js/xml";
+import type { UdfReadResult } from "./index.js";
+
+export interface UdfPreviewMarks {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  subscript?: boolean;
+  superscript?: boolean;
+  fontFamily?: string;
+  fontSizePt?: number;
+  foreground?: string;
+  background?: string;
+}
+
+export interface UdfPreviewTextRun {
+  type: "text";
+  text: string;
+  marks: UdfPreviewMarks;
+}
+
+export interface UdfPreviewImageRun {
+  type: "image";
+  alt: string;
+  dataUrl?: string;
+  sourceWidth?: string;
+  sourceHeight?: string;
+}
+
+export type UdfPreviewInline = UdfPreviewTextRun | UdfPreviewImageRun;
+
+export interface UdfPreviewParagraph {
+  type: "paragraph";
+  runs: UdfPreviewInline[];
+  /** Raw UDF code. It is not mapped to CSS until the enum is verified. */
+  alignmentCode?: string;
+  attributes: Readonly<Record<string, string>>;
+  listMarker?: string;
+}
+
+export interface UdfPreviewTable {
+  type: "table";
+  rows: Array<{ cells: Array<{ blocks: UdfPreviewBlock[] }> }>;
+  attributes: Readonly<Record<string, string>>;
+}
+
+export interface UdfPreviewImage {
+  type: "image";
+  alt: string;
+  dataUrl?: string;
+  sourceWidth?: string;
+  sourceHeight?: string;
+}
+
+export interface UdfPreviewPageBreak {
+  type: "pageBreak";
+}
+
+export type UdfPreviewBlock =
+  | UdfPreviewParagraph
+  | UdfPreviewTable
+  | UdfPreviewImage
+  | UdfPreviewPageBreak;
+
+export interface UdfPreviewPage {
+  blocks: UdfPreviewBlock[];
+}
+
+export interface UdfPagePreview {
+  pages: UdfPreviewPage[];
+  header: UdfPreviewBlock[];
+  footer: UdfPreviewBlock[];
+  /** Raw pageFormat values. Units and enum meanings are deliberately not guessed. */
+  pageFormat: Readonly<Record<string, string>>;
+  warnings: string[];
+}
+
+const MAX_INLINE_IMAGE_BASE64 = 8 * 1024 * 1024;
+const SAFE_COLOR = /^(?:#[0-9a-f]{3,8}|black|white|red|green|blue|gray|grey|yellow|navy|teal|maroon|purple|silver)$/iu;
+const SAFE_FONT_FAMILY = /^[\p{L}\p{N} _,-]{1,80}$/u;
+
+function enabled(value: string | undefined): boolean {
+  return /^(?:true|1|yes)$/iu.test(value ?? "");
+}
+
+function safeColor(value: string | undefined): string | undefined {
+  const normalized = value?.trim();
+  return normalized && SAFE_COLOR.test(normalized) ? normalized : undefined;
+}
+
+function mergeMarks(parent: UdfPreviewMarks, attributes: Record<string, string>): UdfPreviewMarks {
+  const result: UdfPreviewMarks = { ...parent };
+  if (Object.hasOwn(attributes, "bold")) result.bold = enabled(attributes.bold);
+  if (Object.hasOwn(attributes, "italic")) result.italic = enabled(attributes.italic);
+  if (Object.hasOwn(attributes, "underline")) result.underline = enabled(attributes.underline);
+  if (Object.hasOwn(attributes, "strikethrough")) result.strikethrough = enabled(attributes.strikethrough);
+  if (Object.hasOwn(attributes, "subscript")) result.subscript = enabled(attributes.subscript);
+  if (Object.hasOwn(attributes, "superscript")) result.superscript = enabled(attributes.superscript);
+
+  const family = attributes.family?.trim();
+  if (family && SAFE_FONT_FAMILY.test(family)) result.fontFamily = family;
+
+  const size = Number(attributes.size);
+  if (attributes.size !== undefined && Number.isFinite(size) && size > 0 && size <= 72) {
+    // UDF's exact unit has not been authoritatively confirmed. This is a
+    // conventional-point approximation for preview only, never for writing.
+    result.fontSizePt = size;
+  }
+
+  const foreground = safeColor(attributes.foreground);
+  const background = safeColor(attributes.background);
+  if (foreground) result.foreground = foreground;
+  if (background) result.background = background;
+  return result;
+}
+
+function textFromRange(
+  element: XmlElement,
+  pool: string,
+  warnings: Set<string>
+): string | undefined {
+  const startValue = element.attributes.startOffset;
+  const lengthValue = element.attributes.length;
+  if (startValue === undefined && lengthValue === undefined) return undefined;
+
+  const start = Number(startValue);
+  const length = Number(lengthValue);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || start < 0 || length < 0) {
+    warnings.add("A preview text range has an invalid startOffset or length and was skipped.");
+    return "";
+  }
+
+  const end = start + length;
+  if (!Number.isSafeInteger(end) || start > pool.length) {
+    warnings.add("A preview text range points outside the text pool and was skipped.");
+    return "";
+  }
+  if (end > pool.length) {
+    warnings.add("A preview text range extends beyond the text pool and was clipped.");
+    return pool.slice(start);
+  }
+  return pool.slice(start, end);
+}
+
+function imageDataUrl(element: XmlElement, warnings: Set<string>): string | undefined {
+  const value = element.attributes.imageData?.trim();
+  if (!value) return undefined;
+
+  const prefix = "data:image/png;base64,";
+  const payload = value.startsWith(prefix) ? value.slice(prefix.length) : value;
+  if (payload.length > MAX_INLINE_IMAGE_BASE64) {
+    warnings.add("An embedded image exceeded the preview limit and was replaced by a placeholder.");
+    return undefined;
+  }
+  if (!payload.startsWith("iVBORw0KGgo") || !/^[A-Za-z0-9+/]+={0,2}$/u.test(payload)) {
+    warnings.add("An image payload was retained in the source but not displayed because its format was not verified as PNG.");
+    return undefined;
+  }
+  return prefix + payload;
+}
+
+function imageRun(element: XmlElement, warnings: Set<string>): UdfPreviewImageRun {
+  return {
+    type: "image",
+    alt: "UDF belgesine gömülü görsel",
+    dataUrl: imageDataUrl(element, warnings),
+    sourceWidth: element.attributes.width,
+    sourceHeight: element.attributes.height
+  };
+}
+
+function collectInlines(
+  element: XmlElement,
+  pool: string,
+  warnings: Set<string>,
+  inheritedMarks: UdfPreviewMarks = {}
+): UdfPreviewInline[] {
+  if (element.name === "image") return [imageRun(element, warnings)];
+
+  const marks = mergeMarks(inheritedMarks, element.attributes);
+  if (element.name === "content" || element.name === "space") {
+    const rangedText = textFromRange(element, pool, warnings);
+    const value = rangedText === undefined ? getXmlText(element) : rangedText;
+    return value ? [{ type: "text", text: value, marks }] : [];
+  }
+
+  return getXmlChildren(element).flatMap((child) => collectInlines(child, pool, warnings, marks));
+}
+
+function listMarker(attributes: Record<string, string>): string | undefined {
+  const bulleted = enabled(attributes.Bulleted);
+  const numbered = enabled(attributes.Numbered);
+  if (!bulleted && !numbered) return undefined;
+  // NumberType/BulletType/ListLevel are retained in raw attributes. Their
+  // complete enum and restart semantics are not decoded in this preview.
+  return bulleted ? "• " : "1. ";
+}
+
+function parseParagraph(
+  element: XmlElement,
+  pool: string,
+  warnings: Set<string>
+): UdfPreviewParagraph {
+  const marks = mergeMarks({}, element.attributes);
+  const runs = getXmlChildren(element).flatMap((child) => collectInlines(child, pool, warnings, marks));
+  return {
+    type: "paragraph",
+    runs,
+    alignmentCode: element.attributes.Alignment,
+    attributes: { ...element.attributes },
+    listMarker: listMarker(element.attributes)
+  };
+}
+
+function parseImage(element: XmlElement, warnings: Set<string>): UdfPreviewImage {
+  return imageRun(element, warnings);
+}
+
+function parseTable(
+  element: XmlElement,
+  pool: string,
+  warnings: Set<string>
+): UdfPreviewTable {
+  const rows = getXmlChildren(element, "row").map((row) => ({
+    cells: getXmlChildren(row, "cell").map((cell) => ({
+      blocks: parseBlocks(cell, pool, warnings)
+    }))
+  }));
+
+  return {
+    type: "table",
+    rows,
+    attributes: { ...element.attributes }
+  };
+}
+
+function parseBlocks(
+  parent: XmlElement,
+  pool: string,
+  warnings: Set<string>
+): UdfPreviewBlock[] {
+  const blocks: UdfPreviewBlock[] = [];
+  for (const element of getXmlChildren(parent)) {
+    switch (element.name) {
+      case "paragraph":
+        blocks.push(parseParagraph(element, pool, warnings));
+        break;
+      case "table":
+        blocks.push(parseTable(element, pool, warnings));
+        break;
+      case "image":
+        blocks.push(parseImage(element, warnings));
+        break;
+      case "page-break":
+        blocks.push({ type: "pageBreak" });
+        break;
+      case "content":
+      case "space": {
+        const runs = collectInlines(element, pool, warnings);
+        if (runs.length) {
+          blocks.push({
+            type: "paragraph",
+            runs,
+            attributes: {}
+          });
+        }
+        break;
+      }
+      case "header":
+      case "footer":
+        // These sections are extracted separately and not duplicated in body.
+        break;
+      default:
+        blocks.push(...parseBlocks(element, pool, warnings));
+        break;
+    }
+  }
+  return blocks;
+}
+
+/**
+ * Creates a conservative page preview model from observed UDF XML structures.
+ * Source attributes are retained; unresolved page units, orientation codes,
+ * alignment codes, line spacing and table span semantics are not guessed.
+ */
+export function extractUdfPagePreview(document: UdfReadResult): UdfPagePreview {
+  const warnings = new Set<string>();
+  const pool = document.contentTextPool ?? "";
+  const elements = getXmlChild(document.xml.root, "elements");
+  const properties = getXmlChild(document.xml.root, "properties");
+  const pageFormatElement = properties ? getXmlChild(properties, "pageFormat") : undefined;
+  const pageFormat = pageFormatElement ? { ...pageFormatElement.attributes } : {};
+
+  if (!elements) {
+    return {
+      pages: [{ blocks: [] }],
+      header: [],
+      footer: [],
+      pageFormat,
+      warnings: ["The template has no elements section for page preview."]
+    };
+  }
+
+  const headerElement = getXmlChild(elements, "header");
+  const footerElement = getXmlChild(elements, "footer");
+  const header = headerElement ? parseBlocks(headerElement, pool, warnings) : [];
+  const footer = footerElement ? parseBlocks(footerElement, pool, warnings) : [];
+
+  const pages: UdfPreviewPage[] = [{ blocks: [] }];
+  for (const element of getXmlChildren(elements)) {
+    if (element.name === "header" || element.name === "footer") continue;
+    if (element.name === "page-break") {
+      pages.push({ blocks: [] });
+      continue;
+    }
+    pages[pages.length - 1]!.blocks.push(...parseBlocks({ ...elements, children: [element] }, pool, warnings));
+  }
+
+  while (pages.length > 1 && pages.at(-1)!.blocks.length === 0) pages.pop();
+
+  if (!pageFormatElement) {
+    warnings.add("No pageFormat element was found; the preview uses a neutral paper size.");
+  }
+  if (pages.some((page) => hasUnknownAlignment(page.blocks))) {
+    warnings.add("Paragraph Alignment values are shown as source metadata; their numeric meanings are not yet verified.");
+  }
+  if (pool.includes("\uD800") || /[\u{10000}-\u{10FFFF}]/u.test(pool)) {
+    warnings.add("Supplementary Unicode offset behavior is not yet verified; preview ranges may need checking.");
+  }
+
+  return { pages, header, footer, pageFormat, warnings: [...warnings] };
+}
+
+function hasUnknownAlignment(blocks: UdfPreviewBlock[]): boolean {
+  return blocks.some((block) => {
+    if (block.type === "paragraph") return block.alignmentCode !== undefined;
+    if (block.type === "table") return block.rows.some((row) => row.cells.some((cell) => hasUnknownAlignment(cell.blocks)));
+    return false;
+  });
+}
