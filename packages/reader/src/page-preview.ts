@@ -1,5 +1,6 @@
 import { getXmlChild, getXmlChildren, getXmlText, type XmlElement } from "@udf-js/xml";
 import type { UdfReadResult } from "./index.js";
+import { createUdfTextPoolView, type UdfOffsetUnit, type UdfTextPoolView } from "./text-pool.js";
 
 export interface UdfPreviewMarks {
   bold?: boolean;
@@ -73,7 +74,13 @@ export interface UdfPagePreview {
   footer: UdfPreviewBlock[];
   /** Raw pageFormat values. Units and enum meanings are deliberately not guessed. */
   pageFormat: Readonly<Record<string, string>>;
+  offsetUnit: UdfOffsetUnit;
   warnings: string[];
+}
+
+export interface UdfPagePreviewOptions {
+  /** Defaults to Unicode code points, as used by independent UDF parser/writer implementations. */
+  offsetUnit?: UdfOffsetUnit;
 }
 
 const MAX_INLINE_IMAGE_BASE64 = 8 * 1024 * 1024;
@@ -117,7 +124,7 @@ function mergeMarks(parent: UdfPreviewMarks, attributes: Record<string, string>)
 
 function textFromRange(
   element: XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>
 ): string | undefined {
   const startValue = element.attributes.startOffset;
@@ -172,7 +179,7 @@ function imageRun(element: XmlElement, warnings: Set<string>): UdfPreviewImageRu
 
 function collectInlines(
   element: XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>,
   inheritedMarks: UdfPreviewMarks = {}
 ): UdfPreviewInline[] {
@@ -199,7 +206,7 @@ function listMarker(attributes: Record<string, string>): string | undefined {
 
 function parseParagraph(
   element: XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>
 ): UdfPreviewParagraph {
   const marks = mergeMarks({}, element.attributes);
@@ -219,7 +226,7 @@ function parseImage(element: XmlElement, warnings: Set<string>): UdfPreviewImage
 
 function parseTable(
   element: XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>
 ): UdfPreviewTable {
   const rows = getXmlChildren(element, "row").map((row) => ({
@@ -237,7 +244,7 @@ function parseTable(
 
 function parseBlocks(
   parent: XmlElement,
-  pool: string,
+  pool: UdfTextPoolView,
   warnings: Set<string>
 ): UdfPreviewBlock[] {
   const blocks: UdfPreviewBlock[] = [];
@@ -284,9 +291,14 @@ function parseBlocks(
  * Source attributes are retained; unresolved page units, orientation codes,
  * alignment codes, line spacing and table span semantics are not guessed.
  */
-export function extractUdfPagePreview(document: UdfReadResult): UdfPagePreview {
+export function extractUdfPagePreview(
+  document: UdfReadResult,
+  options: UdfPagePreviewOptions = {}
+): UdfPagePreview {
   const warnings = new Set<string>();
-  const pool = document.contentTextPool ?? "";
+  const offsetUnit = options.offsetUnit ?? "codePoint";
+  const sourceTextPool = document.contentTextPool ?? "";
+  const pool = createUdfTextPoolView(sourceTextPool, offsetUnit);
   const elements = getXmlChild(document.xml.root, "elements");
   const properties = getXmlChild(document.xml.root, "properties");
   const pageFormatElement = properties ? getXmlChild(properties, "pageFormat") : undefined;
@@ -298,6 +310,7 @@ export function extractUdfPagePreview(document: UdfReadResult): UdfPagePreview {
       header: [],
       footer: [],
       pageFormat,
+      offsetUnit,
       warnings: ["The template has no elements section for page preview."]
     };
   }
@@ -331,7 +344,7 @@ export function extractUdfPagePreview(document: UdfReadResult): UdfPagePreview {
     warnings.add("Supplementary Unicode offset behavior is not yet verified; preview ranges may need checking.");
   }
 
-  return { pages, header, footer, pageFormat, warnings: [...warnings] };
+  return { pages, header, footer, pageFormat, offsetUnit, warnings: [...warnings] };
 }
 
 function hasUnknownAlignment(blocks: UdfPreviewBlock[]): boolean {
