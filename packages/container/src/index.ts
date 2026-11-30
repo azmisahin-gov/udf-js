@@ -16,7 +16,7 @@ interface ZipEntryMeta {
 }
 
 function isSafeArchiveEntryPath(path: string): boolean {
-  if (!path || path.startsWith("/") || path.includes("\\") || path.includes("\0") || /^[a-z]:/iu.test(path)) {
+  if (!path || path === "__proto__" || path.startsWith("/") || path.includes("\\") || path.includes("\0") || /^[a-z]:/iu.test(path)) {
     return false;
   }
   const parts = path.split("/");
