@@ -43,8 +43,11 @@
 - [x] Recursive tables, merged cells, and nested tables in the normalized Writer model.
 - [x] PNG/JPEG/GIF image asset embedding with signature checks and dimensions.
 - [x] Page breaks and common list markers in the preview layer.
-- [x] Model and serialize page headers/footers, common rich text marks, paragraph indentation/spacing, and common table-cell formatting.
-- [ ] Dynamic page numbering, tab-stop positioning, and heterogeneous per-edge table borders.
+- [x] Model and serialize page headers/footers, common rich text marks, paragraph indentation/spacing, literal tab nodes and raw TabSet values.
+- [x] Preserve raw page-number attributes and render a clearly marked unresolved field placeholder.
+- [x] Model, import and render independent table-cell edge borders.
+- [ ] Calculate dynamic page-number/total-page fields in the preview engine.
+- [ ] Serialize heterogeneous per-edge border styles if a verified UDF encoding is found; otherwise keep strict refusal.
 - [x] Add an approximate page preview model for observed paragraphs, resolver styles, lists, character marks, recursive tables, image formats, headers/footers, page geometry and page breaks.
 - [ ] Verify page geometry, orientation, alignment codes, spacing, list semantics, and table pagination against official-editor fixtures.
 
@@ -70,4 +73,4 @@
 
 ## Current release boundary
 
-The project now has an experimental, source-preserving reader, local browser inspector, and a Writer for supported normalized A4 documents including page sections and common rich formatting. The guarded adapter maps these features while requiring explicit lossy-conversion approval for remaining unsupported source details. It cannot yet edit an uploaded UDF while preserving unsupported source extensions, and it has not been declared compatible with every UYAP Editor version. Verify generated output in the official editor before operational use.
+The project now has an experimental, source-preserving reader, local browser inspector, and a Writer for supported normalized A4 documents including page sections and common rich formatting. The guarded adapter maps literal tabs, raw TabSet codes, header/footer attributes, page-number settings and per-edge table borders while requiring explicit lossy-conversion approval for remaining unsupported source details. It cannot yet edit an uploaded UDF while preserving unsupported source extensions, and it has not been declared compatible with every UYAP Editor version. Verify generated output in the official editor before operational use.
