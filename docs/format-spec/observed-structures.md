@@ -80,6 +80,7 @@ The supplied files contain these element names:
 - `footer`
 - `page-break`
 - `space`
+- `tab` (documented in secondary technical references; not present in the ten-file fixture set)
 - `content`
 
 Tables use a nested hierarchy:
@@ -129,6 +130,7 @@ Nested tables were also observed inside table cells. The reader and document mod
 - `ListId`
 - `SpaceBefore`
 - `SpaceAfter`
+- `TabSet` (described in secondary technical references as comma-separated `position:alignmentCode:leaderCode` tuples)
 
 Enum meanings and units must be confirmed before mapping these values into a public API. For example, the corpus contains numeric `Alignment` values 0–3 and several `pageNumber-spec` values, but those numbers are not yet authoritatively decoded.
 
@@ -171,7 +173,7 @@ The supplied files use `header` and `footer` nodes. Page-number related attribut
 - `background`
 - `foreground`
 
-The meaning of the `BSP32_*` values is not yet decoded. Header/footer paragraphs may also carry normal font and paragraph attributes.
+The supplied corpus does not establish the meaning of `BSP32_*` values. A secondary implementation reports bit flags for centering, right alignment and page/total-page behavior, but UDF-JS preserves `pageNumber-spec` and related values verbatim rather than deriving a layout or calculating a page number. Header/footer paragraphs may also carry normal font and paragraph attributes.
 
 ## 6. Page properties
 
@@ -201,6 +203,15 @@ Reader security requirements:
 - Apply archive entry count, compressed-size, and total uncompressed-size limits.
 - Reject absolute paths and path traversal entries.
 - Report unknown metadata and XML nodes without silently dropping them.
+
+### Secondary technical references (non-normative)
+
+The following community-maintained references describe additional fields not present in every supplied file. They are useful for test design, not a substitute for official UYAP documentation:
+
+- [UDF-Toolkit format notes](https://github.com/saidsurucu/UDF-Toolkit/blob/main/Docs.md) describe `TabSet` triples, `<tab>` nodes and the `borderSpec` edge mask.
+- [miasimbilir/udf-cevirici](https://github.com/miasimbilir/udf-cevirici) documents additional page-number attributes and reports experimental observations of `pageNumber-spec` flags. The SDK keeps these values opaque until independently verified against target Editor versions.
+
+The observed cell-border encoding uses one shared border width/style/color plus a bit mask selecting edges. The normalized core can represent independent styles per edge, but the Writer refuses to serialize differing edge styles into this narrower representation.
 
 ## 8. Open questions
 
