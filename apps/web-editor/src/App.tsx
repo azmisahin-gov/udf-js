@@ -295,11 +295,11 @@ export default function App() {
                         {renderPreviewBlocks(pagePreview.header, `page-${index}-header`)}
                       </header>
                     )}
-                    <main className="udf-page-body">
+                    <div className="udf-page-body">
                       {page.blocks.length > 0
                         ? renderPreviewBlocks(page.blocks, `page-${index}-body`)
                         : <p className="udf-page-empty">Bu sayfada görüntülenecek içerik bulunmuyor.</p>}
-                    </main>
+                    </div>
                     {pagePreview.footer.length > 0 && (
                       <footer className="udf-page-footer">
                         {renderPreviewBlocks(pagePreview.footer, `page-${index}-footer`)}
