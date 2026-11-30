@@ -14,3 +14,5 @@ export function escapeCdata(value: string): string {
 export function isXmlLike(value: string): boolean {
   return /^\s*<\?xml\b|^\s*<[A-Za-z_]/u.test(value);
 }
+
+export * from "./parser.js";
