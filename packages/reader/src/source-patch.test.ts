@@ -65,7 +65,7 @@ describe("source-aware text-pool patches and rebasing", () => {
     expect(xmlOut).toContain('<vendorExtension mode="keep"><nested value="42"/></vendorExtension>');
     expect(decodeUtf8(entries["documentproperties.xml"]!)).toBe("<properties custom='untouched'/>");
     expect(entries["vendor/blob.bin"]).toEqual(opaquePayload);
-    expect(readUdf(patched).contentTextPool).toBe("Bölüm 🌟 son");
+    expect(readUdf(patched).contentTextPool).toBe("Bölüm! 🌟 son");
   });
 
   it("uses Unicode code-point positions by default", () => {
