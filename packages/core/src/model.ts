@@ -1,6 +1,14 @@
 export type TextAlignment = "left" | "center" | "right" | "justify";
 export type TableVerticalAlignment = "top" | "middle" | "bottom";
 export type TableBorderStyle = "none" | "solid" | "dotted" | "dashed" | "double";
+export type TableBorderEdge = "top" | "right" | "bottom" | "left";
+
+/** Raw TabSet codes are retained because independent references disagree on some enum meanings. */
+export interface TabStop {
+  position: number;
+  alignmentCode: number;
+  leaderCode: number;
+}
 
 export interface PageMargins {
   top: number;
@@ -41,9 +49,17 @@ export interface TextRun {
   marks?: TextMarks;
 }
 
+/** Explicit UDF <tab> character; tab-stop positioning is stored on its paragraph. */
+export interface TabRun {
+  type: "tab";
+  text: "\t";
+}
+
+export type ParagraphRun = TextRun | TabRun;
+
 export interface ParagraphBlock {
   type: "paragraph";
-  runs: TextRun[];
+  runs: ParagraphRun[];
   alignment?: TextAlignment;
   leftIndent?: number;
   rightIndent?: number;
@@ -51,6 +67,7 @@ export interface ParagraphBlock {
   lineSpacing?: number;
   spaceBefore?: number;
   spaceAfter?: number;
+  tabStops?: TabStop[];
 }
 
 export interface PageBreakBlock { type: "pageBreak"; }
@@ -60,8 +77,11 @@ export interface TableBorder {
   style: TableBorderStyle;
   color?: string;
   /** Bit-mask order used by observed UDF borderSpec: top=1, right=2, bottom=4, left=8. */
-  edges?: Array<"top" | "right" | "bottom" | "left">;
+  edges?: TableBorderEdge[];
 }
+
+/** Per-edge borders can be edited/rendered independently even when UDF only serializes a shared style+mask. */
+export type TableBorderSet = Partial<Record<TableBorderEdge, Omit<TableBorder, "edges">>>;
 
 export interface TableCell {
   blocks: DocumentBlock[];
@@ -69,7 +89,10 @@ export interface TableCell {
   rowSpan?: number;
   verticalAlign?: TableVerticalAlignment;
   backgroundColor?: string;
+  /** Shared style applied to the listed edges. */
   border?: TableBorder;
+  /** Independent edge styles; Writer rejects combinations that UDF cannot encode. */
+  borders?: TableBorderSet;
 }
 
 export interface TableRow {
@@ -94,6 +117,9 @@ export interface ImageBlock {
 }
 
 export type DocumentBlock = ParagraphBlock | PageBreakBlock | TableBlock | ImageBlock;
+
+/** Raw header/footer attributes are retained verbatim; pageNumber-spec remains an opaque UYAP field. */
+export type PageSectionAttributes = Readonly<Record<string, string>>;
 
 export interface StyleDefinition {
   name: string;
@@ -126,9 +152,11 @@ export interface UdfDocument {
   formatId: string;
   page: PageSettings;
   blocks: DocumentBlock[];
-  /** Page-level content is modeled separately from the main body. */
+  /** Page-level content and their raw attributes are modeled separately from the main body. */
   header: DocumentBlock[];
+  headerAttributes: PageSectionAttributes;
   footer: DocumentBlock[];
+  footerAttributes: PageSectionAttributes;
   styles: StyleDefinition[];
   assets: DocumentAsset[];
   extensions: PreservedXmlExtension[];
