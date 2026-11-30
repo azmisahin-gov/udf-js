@@ -301,7 +301,7 @@ export function extractUdfPlainText(
 
   if (
     options.offsetUnit === "utf16" &&
-    /[\\u{10000}-\\u{10FFFF}]/u.test(document.contentTextPool ?? "")
+    /[\u{10000}-\u{10FFFF}]/u.test(document.contentTextPool ?? "")
   ) {
     warnings.add("UTF-16 offset compatibility mode is active while the text pool contains supplementary characters; verify the extracted text.");
   }
