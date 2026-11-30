@@ -226,7 +226,7 @@ describe("UDF writer", () => {
     expect(xml).toContain('pageNumber-foreStr="Sayfa &amp; "');
     expect(paragraph.attributes.TabSet).toBe("36.00:0:0,72.00:2:1");
     expect(tab.attributes).toMatchObject({ startOffset: "3", length: "1" });
-    expect(getXmlText(getXmlChild(parsed.root, "content")!)).toBe("Adı\\tNumara\\n");
+    expect(getXmlText(getXmlChild(parsed.root, "content")!)).toBe("Adı\tNumara\n");
   });
 
   it("rejects heterogeneous per-edge cell borders rather than flattening them", () => {
