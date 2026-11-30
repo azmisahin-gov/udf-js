@@ -694,7 +694,7 @@ export function extractUdfPagePreview(
   }
   if (
     offsetUnit === "utf16" &&
-    /[\\u{10000}-\\u{10FFFF}]/u.test(sourceTextPool)
+    /[\u{10000}-\u{10FFFF}]/u.test(sourceTextPool)
   ) {
     warnings.add("UTF-16 offset compatibility mode is active while the text pool contains supplementary characters; verify the preview ranges.");
   }
