@@ -29,6 +29,15 @@ interface LoadedDocument {
   result: UdfReadResult;
 }
 
+type UdfXmlNode = UdfReadResult["xml"]["root"]["children"][number];
+type UdfXmlElement = Extract<UdfXmlNode, { type: "element" }>;
+
+function directXmlElements(parent: UdfXmlElement, name: string): UdfXmlElement[] {
+  return parent.children.filter(
+    (node): node is UdfXmlElement => node.type === "element" && node.name === name
+  );
+}
+
 function buildTextPoolEdits(original: string, edited: string): UdfTextPoolEdit[] {
   const before = Array.from(original);
   const after = Array.from(edited);
@@ -284,27 +293,23 @@ export default function App() {
   const sourceTextPoolHasCarriageReturns = (loaded?.result.contentTextPool ?? "").includes("\r");
   const directBodyParagraphCount = useMemo(() => {
     const elements = loaded?.result.xml.root.children.find(
-      (node) => node.type === "element" && node.name === "elements"
+      (node): node is UdfXmlElement => node.type === "element" && node.name === "elements"
     );
-    return elements?.type === "element"
-      ? elements.children.filter((node) => node.type === "element" && node.name === "paragraph").length
-      : 0;
+    return elements ? directXmlElements(elements, "paragraph").length : 0;
   }, [loaded]);
   const directBodyTables = useMemo(() => {
     const elements = loaded?.result.xml.root.children.find(
-      (node) => node.type === "element" && node.name === "elements"
+      (node): node is UdfXmlElement => node.type === "element" && node.name === "elements"
     );
-    return elements?.type === "element"
-      ? elements.children.filter((node) => node.type === "element" && node.name === "table")
-      : [];
+    return elements ? directXmlElements(elements, "table") : [];
   }, [loaded]);
   const selectedSourceTable = directBodyTables[Number(tableToEdit)];
-  const directTableRows = selectedSourceTable?.children.filter(
-    (node) => node.type === "element" && node.name === "row"
-  ) ?? [];
+  const directTableRows = selectedSourceTable
+    ? directXmlElements(selectedSourceTable, "row")
+    : [];
   const firstTableRow = directTableRows[0];
-  const directTableColumnCount = firstTableRow?.type === "element"
-    ? firstTableRow.children.filter((node) => node.type === "element" && node.name === "cell").length
+  const directTableColumnCount = firstTableRow
+    ? directXmlElements(firstTableRow, "cell").length
     : 0;
   const canStructureSource = Boolean(
     sourceInventory?.canPatchTextPoolSafely &&
