@@ -17,7 +17,11 @@ import {
   inspectUdfSourcePreservation,
   writeUdfTextPoolEdits,
   insertUdfParagraph,
-  removeUdfParagraph
+  removeUdfParagraph,
+  insertUdfTableRow,
+  removeUdfTableRow,
+  insertUdfTableColumn,
+  removeUdfTableColumn
 } from "@udf-js/reader";
 
 interface LoadedDocument {
@@ -247,6 +251,9 @@ export default function App() {
   const [sourcePatchError, setSourcePatchError] = useState<string | null>(null);
   const [newParagraphText, setNewParagraphText] = useState("");
   const [paragraphToRemove, setParagraphToRemove] = useState("0");
+  const [tableToEdit, setTableToEdit] = useState("0");
+  const [tableRowToEdit, setTableRowToEdit] = useState("0");
+  const [tableColumnToEdit, setTableColumnToEdit] = useState("0");
   const [structureMessage, setStructureMessage] = useState<string | null>(null);
   const [structureError, setStructureError] = useState<string | null>(null);
   const [structureSaving, setStructureSaving] = useState(false);
@@ -283,6 +290,22 @@ export default function App() {
       ? elements.children.filter((node) => node.type === "element" && node.name === "paragraph").length
       : 0;
   }, [loaded]);
+  const directBodyTables = useMemo(() => {
+    const elements = loaded?.result.xml.root.children.find(
+      (node) => node.type === "element" && node.name === "elements"
+    );
+    return elements?.type === "element"
+      ? elements.children.filter((node) => node.type === "element" && node.name === "table")
+      : [];
+  }, [loaded]);
+  const selectedSourceTable = directBodyTables[Number(tableToEdit)];
+  const directTableRows = selectedSourceTable?.children.filter(
+    (node) => node.type === "element" && node.name === "row"
+  ) ?? [];
+  const firstTableRow = directTableRows[0];
+  const directTableColumnCount = firstTableRow?.type === "element"
+    ? firstTableRow.children.filter((node) => node.type === "element" && node.name === "cell").length
+    : 0;
   const canStructureSource = Boolean(
     sourceInventory?.canPatchTextPoolSafely &&
     sourceInventory.reindexLimitations.every((limitation) =>
@@ -304,6 +327,9 @@ export default function App() {
     setSourcePatchError(null);
     setNewParagraphText("");
     setParagraphToRemove("0");
+    setTableToEdit("0");
+    setTableRowToEdit("0");
+    setTableColumnToEdit("0");
     setStructureMessage(null);
     setStructureError(null);
     try {
@@ -385,6 +411,75 @@ export default function App() {
     } finally {
       setStructureSaving(false);
     }
+  }
+
+  function runTableStructureEdit(
+    operation: () => Uint8Array,
+    suffix: string,
+    successMessage: string,
+    fallbackError: string
+  ) {
+    if (!loaded) return;
+    setStructureSaving(true);
+    setStructureMessage(null);
+    setStructureError(null);
+    try {
+      const bytes = operation();
+      downloadStructuredSource(bytes, suffix);
+      setStructureMessage(successMessage + " Sonraki işlem için indirilen dosyayı yeniden açın.");
+    } catch (cause) {
+      setStructureError(cause instanceof Error ? cause.message : fallbackError);
+    } finally {
+      setStructureSaving(false);
+    }
+  }
+
+  function addSourceTableRow() {
+    runTableStructureEdit(
+      () => insertUdfTableRow(loaded!.result, {
+        tableIndex: Number(tableToEdit),
+        afterRowIndex: Number(tableRowToEdit)
+      }),
+      "-satir-eklendi",
+      "Seçili tablonun altına, aynı hücre düzeninde boş bir satır eklendi.",
+      "Tablo satırı eklenemedi."
+    );
+  }
+
+  function removeSourceTableRow() {
+    runTableStructureEdit(
+      () => removeUdfTableRow(loaded!.result, {
+        tableIndex: Number(tableToEdit),
+        rowIndex: Number(tableRowToEdit)
+      }),
+      "-satir-silindi",
+      "Seçili tablo satırı ve ona ait metin aralıkları kaldırıldı.",
+      "Tablo satırı silinemedi."
+    );
+  }
+
+  function addSourceTableColumn() {
+    runTableStructureEdit(
+      () => insertUdfTableColumn(loaded!.result, {
+        tableIndex: Number(tableToEdit),
+        afterCellIndex: Number(tableColumnToEdit)
+      }),
+      "-sutun-eklendi",
+      "Seçili sütunun sağına tüm satırlarda boş hücreler eklendi.",
+      "Tablo sütunu eklenemedi."
+    );
+  }
+
+  function removeSourceTableColumn() {
+    runTableStructureEdit(
+      () => removeUdfTableColumn(loaded!.result, {
+        tableIndex: Number(tableToEdit),
+        cellIndex: Number(tableColumnToEdit)
+      }),
+      "-sutun-silindi",
+      "Seçili sütun tüm satırlardan ve ona ait metin aralıklarından kaldırıldı.",
+      "Tablo sütunu silinemedi."
+    );
   }
 
   function downloadSourcePatchedUdf() {
@@ -704,6 +799,106 @@ export default function App() {
             </div>
             <p className="draft-hint" style={{ padding: "0 20px 14px" }}>
               Paragraf silme; metin aralığı kesintisiz ve yalnızca o paragrafa ait olduğunda yapılır. Her işlem yeni bir UDF indirir; birden fazla işlem için indirilen dosyayı yeniden açın.
+            </p>
+            {structureMessage && <p className="draft-message" role="status">{structureMessage}</p>}
+            {structureError && <p className="draft-error" role="alert">{structureError}</p>}
+          </section>
+          <section className="panel source-structure-panel" aria-label="Tablo satır ve sütun işlemleri">
+            <div className="panel-heading">
+              <div>
+                <h2>Tablo satır ve sütun işlemleri</h2>
+                <p>Yalnızca <code>&lt;elements&gt;</code> altındaki doğrudan tablolar hedeflenir. Yeni hücreler boş paragraf ve kaynak metin aralığıyla eklenir.</p>
+              </div>
+              <span className="panel-tag">KAYNAK YAMASI</span>
+            </div>
+            {directBodyTables.length > 0 ? (
+              <div className="draft-form source-table-form">
+                <label className="draft-field">
+                  <span>Tablo · {directBodyTables.length} adet</span>
+                  <select
+                    value={tableToEdit}
+                    onChange={(event) => {
+                      setTableToEdit(event.currentTarget.value);
+                      setTableRowToEdit("0");
+                      setTableColumnToEdit("0");
+                      setStructureMessage(null);
+                      setStructureError(null);
+                    }}
+                    disabled={structureSaving}
+                  >
+                    {directBodyTables.map((_, index) => (
+                      <option key={index} value={String(index)}>Tablo {index + 1}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="draft-field">
+                  <span>Satır · {directTableRows.length} adet</span>
+                  <select
+                    value={tableRowToEdit}
+                    onChange={(event) => {
+                      setTableRowToEdit(event.currentTarget.value);
+                      setStructureMessage(null);
+                      setStructureError(null);
+                    }}
+                    disabled={directTableRows.length === 0 || structureSaving}
+                  >
+                    {directTableRows.map((_, index) => (
+                      <option key={index} value={String(index)}>Satır {index + 1}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="draft-field source-structure-action">
+                  <span>Seçili satırın arkasına ekle</span>
+                  <button type="button" className="download-button" onClick={addSourceTableRow}
+                    disabled={!canStructureSource || directTableRows.length === 0 || structureSaving}>
+                    Satır ekle ve indir
+                  </button>
+                </div>
+                <div className="draft-field source-structure-action">
+                  <span>Seçili satırı kaldır</span>
+                  <button type="button" className="download-button" onClick={removeSourceTableRow}
+                    disabled={!canStructureSource || directTableRows.length <= 1 || structureSaving}>
+                    Satırı sil ve indir
+                  </button>
+                </div>
+                <label className="draft-field">
+                  <span>Sütun · {directTableColumnCount} adet</span>
+                  <select
+                    value={tableColumnToEdit}
+                    onChange={(event) => {
+                      setTableColumnToEdit(event.currentTarget.value);
+                      setStructureMessage(null);
+                      setStructureError(null);
+                    }}
+                    disabled={directTableColumnCount === 0 || structureSaving}
+                  >
+                    {Array.from({ length: directTableColumnCount }, (_, index) => (
+                      <option key={index} value={String(index)}>Sütun {index + 1}</option>
+                    ))}
+                  </select>
+                </label>
+                <div className="draft-field source-structure-action">
+                  <span>Seçili sütunun sağına ekle</span>
+                  <button type="button" className="download-button" onClick={addSourceTableColumn}
+                    disabled={!canStructureSource || directTableColumnCount === 0 || structureSaving}>
+                    Sütun ekle ve indir
+                  </button>
+                </div>
+                <div className="draft-field source-structure-action">
+                  <span>Seçili sütunu kaldır</span>
+                  <button type="button" className="download-button" onClick={removeSourceTableColumn}
+                    disabled={!canStructureSource || directTableColumnCount <= 1 || structureSaving}>
+                    Sütunu sil ve indir
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="draft-hint" style={{ padding: "18px 20px" }}>
+                Bu belgede <code>&lt;elements&gt;</code> altında doğrudan düzenlenebilir tablo bulunamadı.
+              </p>
+            )}
+            <p className="draft-hint" style={{ padding: "0 20px 14px" }}>
+              Birleşik hücreler, açık sütun genişlikleri ve metin aralığı paylaşımı gibi belirsiz yapılar reddedilir. Sütun işlemleri tüm satırlara uygulanır; her işlem yeni UDF indirir.
             </p>
             {structureMessage && <p className="draft-message" role="status">{structureMessage}</p>}
             {structureError && <p className="draft-error" role="alert">{structureError}</p>}
