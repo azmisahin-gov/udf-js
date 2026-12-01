@@ -786,3 +786,366 @@ export function writeUdfTextPoolPatches(
   archiveEntries["content.xml"] = new TextEncoder().encode(patchedXml);
   return writeZipContainer(archiveEntries);
 }
+
+export interface UdfTableStructureOptions {
+  /** Zero-based direct body table index. */
+  tableIndex: number;
+  /** Insert after this zero-based row index; defaults to the last row. */
+  afterRowIndex?: number;
+  /** Insert after this zero-based cell/column index; defaults to the last column. */
+  afterCellIndex?: number;
+  /** Offset interpretation. Code points are the default. */
+  offsetUnit?: UdfOffsetUnit;
+}
+
+function assertTableStructureEditable(
+  document: UdfReadResult,
+  operation: string,
+  offsetUnit: UdfOffsetUnit
+): void {
+  const inventory = inspectUdfSourcePreservation(document);
+  if (!inventory.canPatchTextPoolSafely) {
+    throw new Error(
+      "The source is not eligible for " + operation + ": " +
+      inventory.limitations.join(" ")
+    );
+  }
+
+  const ranges = collectTextRanges(document, offsetUnit);
+  const fatal = ranges.limitations.filter(
+    (limitation) => !limitation.startsWith("No startOffset/length text references")
+  );
+  if (fatal.length > 0) {
+    throw new Error(
+      "Source text references are not valid enough for " + operation + ": " +
+      fatal.join(" ")
+    );
+  }
+}
+
+function getDirectBodyTable(document: UdfReadResult, tableIndex: number): XmlElement {
+  const elements = getElementsSection(document);
+  if (!elements) throw new Error("The template has no <elements> section.");
+  const tables = elements.children.filter(
+    (node): node is XmlElement => node.type === "element" && node.name === "table"
+  );
+  if (!Number.isSafeInteger(tableIndex) || tableIndex < 0 || tableIndex >= tables.length) {
+    throw new RangeError("tableIndex must identify a direct body table.");
+  }
+  return tables[tableIndex]!;
+}
+
+function getDirectTableRows(table: XmlElement): XmlElement[] {
+  return table.children.filter(
+    (node): node is XmlElement => node.type === "element" && node.name === "row"
+  );
+}
+
+function getDirectRowCells(row: XmlElement): XmlElement[] {
+  return row.children.filter(
+    (node): node is XmlElement => node.type === "element" && node.name === "cell"
+  );
+}
+
+function assertNoMergedCells(table: XmlElement): void {
+  for (const row of getDirectTableRows(table)) {
+    for (const cell of getDirectRowCells(row)) {
+      const hasSpan = Object.keys(cell.attributes).some((name) => {
+        const normalized = name.toLowerCase();
+        return normalized === "colspan" || normalized === "rowspan";
+      });
+      if (hasSpan) {
+        throw new Error(
+          "This table contains colspan/rowspan cells; structural edits are refused to avoid changing merged-cell geometry."
+        );
+      }
+    }
+  }
+}
+
+function formatElementStartTag(
+  name: string,
+  template: XmlElement | undefined,
+  excludedAttributes: readonly string[] = []
+): string {
+  const excluded = new Set(excludedAttributes.map((attribute) => attribute.toLowerCase()));
+  const attributes = Object.entries(template?.attributes ?? {})
+    .filter(([attribute]) => !excluded.has(attribute.toLowerCase()))
+    .map(([attribute, value]) => " " + attribute + '="' + escapeXmlAttribute(value) + '"')
+    .join("");
+  return "<" + name + attributes + ">";
+}
+
+function makeEmptyCellMarkup(template: XmlElement | undefined, startOffset: number): string {
+  const cellStart = formatElementStartTag(
+    "cell",
+    template,
+    ["id", "startOffset", "length", "colspan", "rowspan"]
+  );
+  const paragraphTemplate = template
+    ? getXmlElementChildren(template, "paragraph")[0]
+    : undefined;
+  const paragraphStart = formatElementStartTag("paragraph", paragraphTemplate, ["id", "startOffset", "length"]);
+  const contentTemplate = paragraphTemplate
+    ? findFirstDescendantElement(paragraphTemplate, "content")
+    : undefined;
+  const contentAttributes = Object.entries(contentTemplate?.attributes ?? {})
+    .filter(([attribute]) => !["id", "startoffset", "length"].includes(attribute.toLowerCase()))
+    .map(([attribute, value]) => " " + attribute + '="' + escapeXmlAttribute(value) + '"')
+    .join("");
+  const content = '<content startOffset="' + startOffset + '" length="1"' +
+    contentAttributes + " />";
+  return cellStart + paragraphStart + content + "</paragraph></cell>";
+}
+
+function getXmlElementChildren(parent: XmlElement, name: string): XmlElement[] {
+  return parent.children.filter(
+    (node): node is XmlElement => node.type === "element" && node.name === name
+  );
+}
+
+function findFirstDescendantElement(parent: XmlElement, name: string): XmlElement | undefined {
+  for (const child of parent.children) {
+    if (child.type !== "element") continue;
+    if (child.name === name) return child;
+    const nested = findFirstDescendantElement(child, name);
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
+function createTextPoolAppendReplacement(
+  document: UdfReadResult,
+  appended: string
+): SourceReplacement {
+  const cdata = getTextPoolCdata(document);
+  if (!cdata) throw new Error("The source has no editable shared text-pool CDATA section.");
+  return {
+    start: cdata.startOffset + "<![CDATA[".length,
+    end: cdata.endOffset - "]]>".length,
+    value: escapeCdata((document.contentTextPool ?? "") + appended)
+  };
+}
+
+function removeSourceElementsAndOwnedText(
+  document: UdfReadResult,
+  targets: readonly XmlElement[],
+  offsetUnit: UdfOffsetUnit,
+  operation: string
+): Uint8Array {
+  if (targets.length === 0) throw new Error("No source elements were selected for " + operation + ".");
+  const rangeInventory = collectTextRanges(document, offsetUnit);
+  const fatal = rangeInventory.limitations.filter(
+    (limitation) => !limitation.startsWith("No startOffset/length text references")
+  );
+  if (fatal.length > 0) {
+    throw new Error("Source text references cannot be safely rebased: " + fatal.join(" "));
+  }
+
+  const removedNodes = new Set<XmlElement>();
+  for (const target of targets) {
+    for (const node of collectElementSubtree(target)) removedNodes.add(node);
+  }
+
+  const sourceAfterRemoval = applySourceReplacements(
+    document.originalContentXml,
+    targets.map((target) => ({
+      start: target.startOffset,
+      end: target.endOffset,
+      value: ""
+    }))
+  );
+
+  const ownRanges = rangeInventory.ranges.filter((range) => removedNodes.has(range.element));
+  const intervals = ownRanges
+    .filter((range) => range.end > range.start)
+    .map((range) => ({ start: range.start, end: range.end }))
+    .sort((left, right) => left.start - right.start || left.end - right.end);
+
+  if (intervals.length === 0) {
+    return archiveWithContentXml(document, sourceAfterRemoval);
+  }
+
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const interval of intervals) {
+    const previous = merged.at(-1);
+    if (!previous || interval.start > previous.end) {
+      merged.push({ ...interval });
+    } else {
+      previous.end = Math.max(previous.end, interval.end);
+    }
+  }
+
+  const sharedOutsideRange = rangeInventory.ranges.some((range) =>
+    !removedNodes.has(range.element) &&
+    merged.some((interval) => range.end > interval.start && range.start < interval.end)
+  );
+  if (sharedOutsideRange) {
+    throw new Error(
+      "The selected table content shares text-pool characters with another XML element; refusing to remove shared text."
+    );
+  }
+
+  const modifiedDocument: UdfReadResult = {
+    ...document,
+    xml: parseXml(sourceAfterRemoval),
+    originalContentXml: sourceAfterRemoval
+  };
+  return writeUdfTextPoolEdits(
+    modifiedDocument,
+    merged.map((interval) => ({
+      startOffset: interval.start,
+      deleteLength: interval.end - interval.start,
+      text: ""
+    })),
+    { offsetUnit }
+  );
+}
+
+/**
+ * Adds an empty row after a direct body table row. Existing text offsets stay
+ * unchanged; one newline character is appended for each new cell so every
+ * generated cell has a conventional empty paragraph text reference.
+ */
+export function insertUdfTableRow(
+  document: UdfReadResult,
+  options: UdfTableStructureOptions
+): Uint8Array {
+  const offsetUnit = options.offsetUnit ?? "codePoint";
+  assertTableStructureEditable(document, "table-row insertion", offsetUnit);
+  const table = getDirectBodyTable(document, options.tableIndex);
+  assertNoMergedCells(table);
+
+  const rows = getDirectTableRows(table);
+  if (rows.length === 0) throw new Error("The selected table has no rows to use as a structure template.");
+  const afterRowIndex = options.afterRowIndex ?? rows.length - 1;
+  if (!Number.isSafeInteger(afterRowIndex) || afterRowIndex < 0 || afterRowIndex >= rows.length) {
+    throw new RangeError("afterRowIndex must identify an existing row in the selected table.");
+  }
+
+  const templateRow = rows[afterRowIndex]!;
+  const cells = getDirectRowCells(templateRow);
+  if (cells.length === 0) throw new Error("The selected row has no cells to use as a structure template.");
+
+  const nextOffset = units(document.contentTextPool ?? "", offsetUnit).length;
+  const newCells = cells.map((cell, index) => makeEmptyCellMarkup(cell, nextOffset + index));
+  const rowStart = formatElementStartTag("row", templateRow, ["id", "startOffset", "length"]);
+  const newRow = rowStart + newCells.join("") + "</row>";
+  const appendedText = "\n".repeat(cells.length);
+  const patchedXml = applySourceReplacements(document.originalContentXml, [
+    createTextPoolAppendReplacement(document, appendedText),
+    { start: templateRow.endOffset, end: templateRow.endOffset, value: "\n" + newRow }
+  ]);
+  return archiveWithContentXml(document, patchedXml);
+}
+
+/**
+ * Removes a direct body table row. Text ranges owned by the row are deleted
+ * independently, so unrelated cells' text can remain between them in the
+ * shared text pool without being discarded.
+ */
+export function removeUdfTableRow(
+  document: UdfReadResult,
+  options: UdfTableStructureOptions & { rowIndex: number }
+): Uint8Array {
+  const offsetUnit = options.offsetUnit ?? "codePoint";
+  assertTableStructureEditable(document, "table-row removal", offsetUnit);
+  const table = getDirectBodyTable(document, options.tableIndex);
+  assertNoMergedCells(table);
+  const rows = getDirectTableRows(table);
+  if (!Number.isSafeInteger(options.rowIndex) || options.rowIndex < 0 || options.rowIndex >= rows.length) {
+    throw new RangeError("rowIndex must identify an existing row in the selected table.");
+  }
+  if (rows.length <= 1) throw new Error("The last row of a table cannot be removed.");
+  return removeSourceElementsAndOwnedText(
+    document,
+    [rows[options.rowIndex]!],
+    offsetUnit,
+    "table-row removal"
+  );
+}
+
+/**
+ * Adds a column after the selected column in every direct row. Tables with
+ * explicit columnSpans or merged cells are refused because their width/grid
+ * semantics cannot be safely inferred from source XML alone.
+ */
+export function insertUdfTableColumn(
+  document: UdfReadResult,
+  options: UdfTableStructureOptions
+): Uint8Array {
+  const offsetUnit = options.offsetUnit ?? "codePoint";
+  assertTableStructureEditable(document, "table-column insertion", offsetUnit);
+  const table = getDirectBodyTable(document, options.tableIndex);
+  assertNoMergedCells(table);
+  if (table.attributes.columnSpans !== undefined) {
+    throw new Error("This table defines columnSpans; a new column width cannot be inferred safely.");
+  }
+
+  const rows = getDirectTableRows(table);
+  if (rows.length === 0) throw new Error("The selected table has no rows.");
+  const rowCells = rows.map(getDirectRowCells);
+  const columnCount = rowCells[0]!.length;
+  if (columnCount === 0 || rowCells.some((cells) => cells.length !== columnCount)) {
+    throw new Error("Column insertion requires a rectangular table with at least one cell per row.");
+  }
+  const afterCellIndex = options.afterCellIndex ?? columnCount - 1;
+  if (!Number.isSafeInteger(afterCellIndex) || afterCellIndex < 0 || afterCellIndex >= columnCount) {
+    throw new RangeError("afterCellIndex must identify an existing column in the selected table.");
+  }
+
+  let nextOffset = units(document.contentTextPool ?? "", offsetUnit).length;
+  const appendedCells: SourceReplacement[] = [];
+  for (const cells of rowCells) {
+    const templateCell = cells[afterCellIndex]!;
+    const markup = makeEmptyCellMarkup(templateCell, nextOffset);
+    appendedCells.push({
+      start: templateCell.endOffset,
+      end: templateCell.endOffset,
+      value: markup
+    });
+    nextOffset += 1;
+  }
+  const patchedXml = applySourceReplacements(document.originalContentXml, [
+    createTextPoolAppendReplacement(document, "\n".repeat(rows.length)),
+    ...appendedCells
+  ]);
+  return archiveWithContentXml(document, patchedXml);
+}
+
+/**
+ * Removes a column from every direct row. Disjoint text-pool ranges are
+ * removed as separate edits; shared or malformed ranges are rejected.
+ */
+export function removeUdfTableColumn(
+  document: UdfReadResult,
+  options: UdfTableStructureOptions & { cellIndex: number }
+): Uint8Array {
+  const offsetUnit = options.offsetUnit ?? "codePoint";
+  assertTableStructureEditable(document, "table-column removal", offsetUnit);
+  const table = getDirectBodyTable(document, options.tableIndex);
+  assertNoMergedCells(table);
+  if (table.attributes.columnSpans !== undefined) {
+    throw new Error("This table defines columnSpans; column widths cannot be safely recalculated.");
+  }
+
+  const rows = getDirectTableRows(table);
+  if (rows.length === 0) throw new Error("The selected table has no rows.");
+  const rowCells = rows.map(getDirectRowCells);
+  const columnCount = rowCells[0]!.length;
+  if (columnCount <= 1 || rowCells.some((cells) => cells.length !== columnCount)) {
+    throw new Error("Column removal requires a rectangular table with at least two columns.");
+  }
+  if (!Number.isSafeInteger(options.cellIndex) || options.cellIndex < 0 || options.cellIndex >= columnCount) {
+    throw new RangeError("cellIndex must identify an existing column in the selected table.");
+  }
+
+  const targets = rowCells.map((cells) => cells[options.cellIndex]!);
+  return removeSourceElementsAndOwnedText(
+    document,
+    targets,
+    offsetUnit,
+    "table-column removal"
+  );
+}
+
