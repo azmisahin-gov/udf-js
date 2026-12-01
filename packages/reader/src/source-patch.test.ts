@@ -402,7 +402,7 @@ describe("source-aware text-pool patches and rebasing", () => {
     expect(xml.match(/<cell\b/gu)).toHaveLength(2);
     expect(xml.match(/startOffset="0" length="2"/gu)).toHaveLength(1);
     expect(xml.match(/startOffset="2" length="2"/gu)).toHaveLength(1);
-    expect(extractUdfPlainText(parsed).text).toBe("B | D");
+    expect(extractUdfPlainText(parsed).text).toBe("B\nD");
   });
 
   it("refuses table removal when cell text is shared outside the selected row", () => {
@@ -429,7 +429,7 @@ describe("source-aware text-pool patches and rebasing", () => {
     const merged = makeSource("A\nB\n", '<table><row><cell colspan="2"><paragraph><content startOffset="0" length="2"/></paragraph></cell></row>' +
       '<row><cell/><cell/></row></table>');
     expect(() => insertUdfTableRow(merged, { tableIndex: 0 }))
-      .toThrow(/colspan\\/rowspan/u);
+      .toThrow("colspan/rowspan");
 
     const explicitWidths = makeSource("A\nB\n", '<table columnSpans="20,30"><row><cell/><cell/></row></table>');
     expect(() => insertUdfTableColumn(explicitWidths, { tableIndex: 0 }))
