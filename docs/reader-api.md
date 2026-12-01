@@ -198,7 +198,7 @@ All edit offsets refer to the original pool, not the progressively edited result
 
 The web editor computes a character-level diff for modest text pools and a bounded prefix/suffix edit for larger pools. The source writer remains authoritative: it rejects edits that cannot be safely reconciled with the source ranges. Browser text areas normalize carriage returns, so files whose text pool contains CR characters are read-only in the web editor; callers can still use the API with a carefully constructed edit plan.
 
-This adds safe text-pool editing, not arbitrary structural XML editing. Adding/removing paragraphs, changing table rows/cells, moving images, or changing formatting nodes still requires dedicated source-node operations and is not supported by this API. The original `UdfReadResult` is never mutated. All other ZIP entry payloads are retained as uncompressed bytes, but the ZIP container is recompressed and its metadata is not preserved byte-for-byte.
+This adds safe text-pool editing, not arbitrary structural XML editing. Moving images, changing formatting nodes, or editing nested tables and header/footer structures still requires dedicated source-node operations and is not supported by this API. The original `UdfReadResult` is never mutated. All other ZIP entry payloads are retained as uncompressed bytes, but the ZIP container is recompressed and its metadata is not preserved byte-for-byte.
 
 ## Source-preserving body paragraph operations
 
@@ -220,4 +220,42 @@ const withoutParagraph = removeUdfParagraph(source, 0);
 
 `removeUdfParagraph` removes a direct body paragraph and deletes its owned text-pool allocation when the paragraph's referenced ranges form one contiguous span. Remaining references are rebased. It refuses to remove text shared by any other XML element, references with gaps, malformed ranges, nested/indirect paragraphs, table rows/cells, or header/footer paragraphs. Empty paragraphs with no text-pool ranges can be removed without changing the pool.
 
-These helpers preserve the original XML outside the targeted paragraph and CDATA/offset values, and retain other ZIP entry payloads. They do not offer general formatting edits, table operations, paragraph reordering, images, conditional header/footer changes, or arbitrary XML-node insertion. The ZIP container is recompressed. Verify the generated file in the target UYAP Editor version before operational use.
+These helpers preserve the original XML outside the targeted paragraph and CDATA/offset values, and retain other ZIP entry payloads. They do not offer general formatting edits, paragraph reordering, images, conditional header/footer changes, or arbitrary XML-node insertion. The ZIP container is recompressed. Verify the generated file in the target UYAP Editor version before operational use.
+
+## Source-preserving table row and column operations
+
+The Reader includes narrow table structure operations for direct body tables:
+
+```ts
+import {
+  insertUdfTableRow,
+  removeUdfTableRow,
+  insertUdfTableColumn,
+  removeUdfTableColumn,
+  readUdf
+} from "@udf-js/reader";
+
+const source = readUdf(fileBytes);
+
+// Add an empty row after the first row, using its row/cell attributes as templates.
+const withRow = insertUdfTableRow(source, {
+  tableIndex: 0,
+  afterRowIndex: 0
+});
+
+// Add an empty column after the first column in every row.
+const withColumn = insertUdfTableColumn(source, {
+  tableIndex: 0,
+  afterCellIndex: 0
+});
+
+// Remove a row or a column, including its exclusively owned text references.
+const withoutRow = removeUdfTableRow(source, { tableIndex: 0, rowIndex: 1 });
+const withoutColumn = removeUdfTableColumn(source, { tableIndex: 0, cellIndex: 1 });
+```
+
+Table indexes refer only to direct `<table>` children of `<elements>`; row and column indexes are zero-based. New cells inherit basic cell, paragraph, and content attributes from the selected template cell, but their text is empty. One newline is appended per new cell and referenced by a one-character content range, so existing offsets do not move. A new row uses the cell count and row attributes of the selected row. A new column is inserted in every row.
+
+Removal deletes the target XML node(s) and independently removes the referenced text-pool intervals owned by those nodes. Other ranges are rebased through `writeUdfTextPoolEdits`. If any removed text is also referenced outside the selected row/cells, the operation is rejected. The Reader also rejects malformed text references, merged cells using `colspan`/`rowspan`, non-rectangular tables for column operations, a last remaining row/column, and column edits when the table has explicit `columnSpans` widths. These limitations avoid guessing at table geometry.
+
+Only direct body tables and their direct rows/cells are targeted; nested tables, headers, footers, and arbitrary XML nodes are not edited. The source XML outside the targeted nodes and text-pool values remains intact, and opaque ZIP entry payloads are retained. The ZIP container itself is recompressed. The web editor exposes these operations as separate downloads; reopen the newly downloaded file before applying another structural edit. UDF applications can interpret table details differently, so validate output in the target UYAP Editor version before operational use.
