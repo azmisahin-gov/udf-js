@@ -5,6 +5,10 @@ import {
   inspectUdfSourcePreservation,
   insertUdfParagraph,
   removeUdfParagraph,
+  insertUdfTableRow,
+  removeUdfTableRow,
+  insertUdfTableColumn,
+  removeUdfTableColumn,
   writeUdfTextPoolEdits,
   writeUdfTextPoolPatches
 } from "./source-patch.js";
@@ -330,4 +334,106 @@ describe("source-aware text-pool patches and rebasing", () => {
       { startOffset: 0, deleteLength: 3, text: "a\u0001c" }
     ])).toThrow(/XML 1\.0/u);
   });
+
+  it("inserts a formatted empty row and appends one referenced newline per cell", () => {
+    const source = makeSource(
+      "A\nB\n",
+      '<table keep="yes"><row height="24"><cell fillColor="#eeeeee"><paragraph Alignment="1"><content startOffset="0" length="2" family="Arial"/></paragraph></cell>' +
+      '<cell border="solid"><paragraph><content startOffset="2" length="2"/></paragraph></cell></row></table>'
+    );
+    const output = insertUdfTableRow(source, { tableIndex: 0, afterRowIndex: 0 });
+    const xml = patchedXml(output);
+    const parsed = readUdf(output);
+
+    expect(parsed.contentTextPool).toBe("A\nB\n\n\n");
+    expect(xml.match(/<row\b/gu)).toHaveLength(2);
+    expect(xml).toContain('<row height="24"><cell fillColor="#eeeeee"><paragraph Alignment="1"><content startOffset="4" length="1" family="Arial" /></paragraph></cell>');
+    expect(xml).toContain('<cell border="solid"><paragraph><content startOffset="5" length="1" /></paragraph></cell>');
+    expect(xml).toContain('startOffset="0" length="2"');
+    expect(xml).toContain('startOffset="2" length="2"');
+  });
+
+  it("removes a row and rebases the remaining cell text range", () => {
+    const source = makeSource(
+      "A\nB\n",
+      '<table><row><cell><paragraph><content startOffset="0" length="2"/></paragraph></cell></row>' +
+      '<row><cell><paragraph><content startOffset="2" length="2"/></paragraph></cell></row></table>'
+    );
+    const output = removeUdfTableRow(source, { tableIndex: 0, rowIndex: 0 });
+    const parsed = readUdf(output);
+    const xml = patchedXml(output);
+
+    expect(parsed.contentTextPool).toBe("B\n");
+    expect(xml.match(/<row\b/gu)).toHaveLength(1);
+    expect(xml).toContain('startOffset="0" length="2"');
+    expect(extractUdfPlainText(parsed).text).toBe("B");
+  });
+
+  it("inserts a new column in every row and preserves each row's cell formatting", () => {
+    const source = makeSource(
+      "A\nB\nC\nD\n",
+      '<table><row><cell fillColor="#aaaaaa"><paragraph><content startOffset="0" length="2"/></paragraph></cell>' +
+      '<cell fillColor="#bbbbbb"><paragraph><content startOffset="2" length="2"/></paragraph></cell></row>' +
+      '<row><cell fillColor="#cccccc"><paragraph><content startOffset="4" length="2"/></paragraph></cell>' +
+      '<cell fillColor="#dddddd"><paragraph><content startOffset="6" length="2"/></paragraph></cell></row></table>'
+    );
+    const output = insertUdfTableColumn(source, { tableIndex: 0, afterCellIndex: 0 });
+    const xml = patchedXml(output);
+
+    expect(readUdf(output).contentTextPool).toBe("A\nB\nC\nD\n\n\n");
+    expect(xml.match(/<cell\b/gu)).toHaveLength(6);
+    expect(xml).toContain('<cell fillColor="#aaaaaa"><paragraph><content startOffset="8" length="1" /></paragraph></cell>');
+    expect(xml).toContain('<cell fillColor="#cccccc"><paragraph><content startOffset="9" length="1" /></paragraph></cell>');
+  });
+
+  it("removes a column across rows and deletes disjoint text-pool ranges safely", () => {
+    const source = makeSource(
+      "A\nB\nC\nD\n",
+      '<table><row><cell><paragraph><content startOffset="0" length="2"/></paragraph></cell>' +
+      '<cell><paragraph><content startOffset="2" length="2"/></paragraph></cell></row>' +
+      '<row><cell><paragraph><content startOffset="4" length="2"/></paragraph></cell>' +
+      '<cell><paragraph><content startOffset="6" length="2"/></paragraph></cell></row></table>'
+    );
+    const output = removeUdfTableColumn(source, { tableIndex: 0, cellIndex: 0 });
+    const parsed = readUdf(output);
+    const xml = patchedXml(output);
+
+    expect(parsed.contentTextPool).toBe("B\nD\n");
+    expect(xml.match(/<cell\b/gu)).toHaveLength(2);
+    expect(xml.match(/startOffset="0" length="2"/gu)).toHaveLength(1);
+    expect(xml.match(/startOffset="2" length="2"/gu)).toHaveLength(1);
+    expect(extractUdfPlainText(parsed).text).toBe("B | D");
+  });
+
+  it("refuses table removal when cell text is shared outside the selected row", () => {
+    const source = makeSource(
+      "A\n",
+      '<table><row><cell><paragraph><content startOffset="0" length="2"/></paragraph></cell></row>' +
+      '<row><cell/></row></table>' +
+      '<paragraph><content startOffset="0" length="2"/></paragraph>'
+    );
+    expect(() => removeUdfTableRow(source, { tableIndex: 0, rowIndex: 0 }))
+      .toThrow(/shares text-pool characters/u);
+  });
+
+  it("refuses last-row/last-column removal and merged or explicit-width tables", () => {
+    const oneRow = makeSource("A\n", '<table><row><cell><paragraph><content startOffset="0" length="2"/></paragraph></cell></row></table>');
+    expect(() => removeUdfTableRow(oneRow, { tableIndex: 0, rowIndex: 0 }))
+      .toThrow(/last row/u);
+
+    const oneColumn = makeSource("A\nB\n", '<table><row><cell><paragraph><content startOffset="0" length="2"/></paragraph></cell></row>' +
+      '<row><cell><paragraph><content startOffset="2" length="2"/></paragraph></cell></row></table>');
+    expect(() => removeUdfTableColumn(oneColumn, { tableIndex: 0, cellIndex: 0 }))
+      .toThrow(/at least two columns/u);
+
+    const merged = makeSource("A\nB\n", '<table><row><cell colspan="2"><paragraph><content startOffset="0" length="2"/></paragraph></cell></row>' +
+      '<row><cell/><cell/></row></table>');
+    expect(() => insertUdfTableRow(merged, { tableIndex: 0 }))
+      .toThrow(/colspan\\/rowspan/u);
+
+    const explicitWidths = makeSource("A\nB\n", '<table columnSpans="20,30"><row><cell/><cell/></row></table>');
+    expect(() => insertUdfTableColumn(explicitWidths, { tableIndex: 0 }))
+      .toThrow(/columnSpans/u);
+  });
+
 });
