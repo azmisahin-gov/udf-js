@@ -44,6 +44,42 @@ export function runsToHtml(runs: readonly ParagraphRun[]): string {
   }).join("");
 }
 
+export interface RunReplacement {
+  runs: ParagraphRun[];
+  count: number;
+}
+
+/**
+ * Replaces literal text inside individual runs, preserving each run's marks.
+ * Matches that span multiple runs are not found; this keeps replacement
+ * non-destructive to formatting.
+ */
+export function replaceInRuns(
+  runs: readonly ParagraphRun[],
+  search: string,
+  replacement: string
+): RunReplacement {
+  if (!search) return { runs: runs.map((run) => ({ ...run })), count: 0 };
+
+  let count = 0;
+  const next: ParagraphRun[] = [];
+  for (const run of runs) {
+    if (run.type !== "text" || !run.text.includes(search)) {
+      next.push({ ...run });
+      continue;
+    }
+
+    const parts = run.text.split(search);
+    count += parts.length - 1;
+    parts.forEach((part, index) => {
+      if (part) next.push({ ...run, text: part });
+      if (index < parts.length - 1 && replacement) next.push({ ...run, text: replacement });
+    });
+  }
+
+  return { runs: next, count };
+}
+
 /**
  * Splits runs at a UTF-16 offset, preserving each run's marks on both sides.
  * Returns the runs before and after the offset.

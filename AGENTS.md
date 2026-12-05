@@ -67,8 +67,11 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - Tam ekran düzen: üst çubuk/araç çubuğu sabit, yalnız sayfa alanı kayar.
 - **Kısayollar:** `Ctrl+S` kaydeder; `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`
   geri/ileri alır; `Ctrl+B/I/U` kalın/italik/altı çizili; `Ctrl+Shift+.` üst
-  simge; `Ctrl+Shift+,` alt simge; `Ctrl+\` biçimi temizler. Yazı düzenlemeleri
-  800 ms penceresinde tek adımda birleşir.
+  simge; `Ctrl+Shift+,` alt simge; `Ctrl+\` biçimi temizler; `Ctrl+F` bul ve
+  değiştir panelini açar. Yazı düzenlemeleri 800 ms penceresinde tek adımda
+  birleşir.
+- **Bul ve değiştir:** run düzeyinde değiştirir; eşleşen metnin biçimi korunur,
+  kaç değişiklik yapıldığı gösterilir.
 - **Zengin metin:** paragraflar run bazlı `<span>` olarak render edilir. Seçili
   metinde kalın/italik/altı çizili/üstü çizili seçime uygulanır; seçim yoksa
   paragrafın tamamına uygulanır. Yapıştırma düz metne indirgenir.

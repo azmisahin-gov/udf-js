@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ParagraphRun } from "@udf-js/core";
-import { runsToHtml, splitRuns } from "./rich-text.js";
+import { replaceInRuns, runsToHtml, splitRuns } from "./rich-text.js";
 
 describe("runsToHtml", () => {
   it("escapes HTML-sensitive characters", () => {
@@ -41,6 +41,42 @@ describe("runsToHtml", () => {
     }])).toBe(
       '<span style="font-family:Times New Roman;font-size:12pt;color:#ff0000;background-color:#ffff00">x</span>'
     );
+  });
+});
+
+describe("replaceInRuns", () => {
+  it("replaces literal text inside a run and keeps its marks", () => {
+    const result = replaceInRuns([{ type: "text", text: "Merhaba dünya", marks: { bold: true } }], "dünya", "dostum");
+    expect(result.count).toBe(1);
+    expect(result.runs).toEqual([
+      { type: "text", text: "Merhaba ", marks: { bold: true } },
+      { type: "text", text: "dostum", marks: { bold: true } }
+    ]);
+  });
+
+  it("counts and replaces every occurrence", () => {
+    const result = replaceInRuns([{ type: "text", text: "a a a" }], "a", "b");
+    expect(result.count).toBe(3);
+    expect(result.runs.map((run) => run.text).join("")).toBe("b b b");
+  });
+
+  it("deletes matches when the replacement is empty", () => {
+    const result = replaceInRuns([{ type: "text", text: "kırmızı kalem" }], "kırmızı ", "");
+    expect(result.count).toBe(1);
+    expect(result.runs.map((run) => run.text).join("")).toBe("kalem");
+  });
+
+  it("returns unchanged runs for an empty search", () => {
+    const runs = [{ type: "text" as const, text: "metin" }];
+    const result = replaceInRuns(runs, "", "x");
+    expect(result.count).toBe(0);
+    expect(result.runs).toEqual(runs);
+  });
+
+  it("leaves tab runs untouched", () => {
+    const result = replaceInRuns([{ type: "tab", text: "\t" }, { type: "text", text: "a" }], "a", "b");
+    expect(result.runs[0]).toEqual({ type: "tab", text: "\t" });
+    expect(result.runs[1]).toEqual({ type: "text", text: "b" });
   });
 });
 

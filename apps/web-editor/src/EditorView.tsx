@@ -24,6 +24,7 @@ import {
   insertTableRow,
   removeTableColumn,
   removeTableRow,
+  replaceInRuns,
   resizeImageWidth,
   runsToHtml,
   splitRuns,
@@ -74,6 +75,15 @@ function paragraphText(block: ParagraphBlock): string {
 function firstMarks(block: ParagraphBlock): TextMarks | undefined {
   const run = block.runs.find((candidate) => candidate.type === "text");
   return run && run.type === "text" ? run.marks : undefined;
+}
+
+function forEachParagraph(blocks: DocumentBlock[], visit: (block: ParagraphBlock) => void): void {
+  for (const block of blocks) {
+    if (block.type === "paragraph") visit(block);
+    else if (block.type === "table") {
+      for (const row of block.rows) for (const cell of row.cells) forEachParagraph(cell.blocks, visit);
+    }
+  }
 }
 
 function countDocumentText(blocks: DocumentBlock[]): { words: number; characters: number } {
@@ -298,6 +308,10 @@ export default function EditorView({
   const [zoom, setZoom] = useState(1);
   const [fitMode, setFitMode] = useState<"page" | "width" | "none">("page");
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [replaceQuery, setReplaceQuery] = useState("");
+  const [findResult, setFindResult] = useState<number | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const historyRef = useRef<EditorHistory<UdfDocument> | null>(null);
@@ -380,6 +394,11 @@ export default function EditorView({
         onSaveRef.current();
         return;
       }
+      if (key === "f") {
+        event.preventDefault();
+        setFindOpen(true);
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
       if (key === "z") {
@@ -411,6 +430,15 @@ export default function EditorView({
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [model]);
+
+  useEffect(() => {
+    if (!findOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFindOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [findOpen]);
 
   const selectedParagraph = getParagraph(model, selection);
   const selectedMarks = selectedParagraph ? firstMarks(selectedParagraph) : undefined;
@@ -563,6 +591,33 @@ export default function EditorView({
         orientation: model.page.orientation === "portrait" ? "landscape" : "portrait"
       };
     });
+  }
+
+  function replaceAll() {
+    const search = findQuery;
+    if (!search) return;
+
+    const changes: Array<{ block: ParagraphBlock; runs: ParagraphRun[] }> = [];
+    let count = 0;
+    const collect = (block: ParagraphBlock) => {
+      const result = replaceInRuns(block.runs, search, replaceQuery);
+      if (result.count > 0) {
+        changes.push({ block, runs: result.runs });
+        count += result.count;
+      }
+    };
+    forEachParagraph(model.blocks, collect);
+    forEachParagraph(model.header, collect);
+    forEachParagraph(model.footer, collect);
+
+    if (count === 0) {
+      setFindResult(0);
+      return;
+    }
+    commit(() => {
+      for (const change of changes) change.block.runs = change.runs;
+    });
+    setFindResult(count);
   }
 
   function applyMarginPreset(preset: "normal" | "narrow" | "wide") {
@@ -1312,6 +1367,40 @@ export default function EditorView({
           {localError && <p className="message message-error">{localError}</p>}
           {saveError && <p className="message message-error">{saveError}</p>}
           {saveMessage && <p className="message">{saveMessage}</p>}
+        </div>
+      )}
+
+      {findOpen && (
+        <div className="find-panel" role="dialog" aria-label="Bul ve değiştir">
+          <div className="find-panel-header">
+            <strong>Bul ve Değiştir</strong>
+            <button type="button" className="find-close" onClick={() => setFindOpen(false)} aria-label="Kapat">×</button>
+          </div>
+          <label>
+            Aranan
+            <input
+              autoFocus
+              value={findQuery}
+              placeholder="Aranacak metin"
+              onChange={(event) => {
+                setFindQuery(event.currentTarget.value);
+                setFindResult(null);
+              }}
+            />
+          </label>
+          <label>
+            Yeni metin
+            <input
+              value={replaceQuery}
+              placeholder="Yeni metin (boş bırakılırsa silinir)"
+              onChange={(event) => setReplaceQuery(event.currentTarget.value)}
+            />
+          </label>
+          <div className="find-panel-actions">
+            <button type="button" onClick={replaceAll} disabled={!findQuery}>Tümünü değiştir</button>
+            {findResult !== null && <span>{findResult} değişiklik</span>}
+          </div>
+          <p className="find-hint">Eşleşmeler tek bir biçim aralığı içinde aranır; run biçimleri korunur.</p>
         </div>
       )}
 
