@@ -102,6 +102,7 @@ Never commit confidential, personal, or unredacted legal documents. Public fixtu
 - [Getting started (Turkish)](docs/baslangic.md)
 - [How UDF works (Turkish)](docs/format-spec/udf-nasil-calisir.md)
 - [UYAP compatibility notes](docs/format-spec/uyap-uyumluluk-notlari.md)
+- [UYAP fixture workflow (black-box)](docs/format-spec/uyap-fixture-workflow.md)
 - [Reader API and safety model](docs/reader-api.md)
 - [Experimental Writer API and supported mappings](docs/writer-api.md)
 - [Observed UDF 1.8 structures](docs/format-spec/observed-structures.md)

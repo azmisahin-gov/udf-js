@@ -79,6 +79,7 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
   gövde görseli ve hücre içi görsel dosyaları üretilip writer çıktısıyla
   karşılaştırıldı. Tablo ve görsel iskeletleri birebir eşleşiyor.
 - Ayrıntılar: `docs/format-spec/uyap-uyumluluk-notlari.md`.
+- Fixture üretme akışı: `docs/format-spec/uyap-fixture-workflow.md`.
 
 ## Bilinen sınırlar
 
