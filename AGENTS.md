@@ -73,9 +73,16 @@ pnpm --filter @udf-js/playground demo
 
 Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 
+## Doğrulama durumu
+
+- UYAP Editör **5.4.20** (Linux/Pardus) ile boş, biçimli metin, 3×3 tablo,
+  gövde görseli ve hücre içi görsel dosyaları üretilip writer çıktısıyla
+  karşılaştırıldı. Tablo ve görsel iskeletleri birebir eşleşiyor.
+- Ayrıntılar: `docs/format-spec/uyap-uyumluluk-notlari.md`.
+
 ## Bilinen sınırlar
 
 - Bilinmeyen XML/öznitelikler ve `documentproperties.xml` gibi ek arşiv
   girdileri kaydetmede korunmaz.
 - İç içe tablolar ve çok büyük raporlarda tam aç/kaydet doğrulanmadı.
-- Gerçek UYAP sürümleriyle otomatik uyumluluk testi yok.
+- Sayfa numarası alanları ve karmaşık stiller henüz tam eşlenmedi.
