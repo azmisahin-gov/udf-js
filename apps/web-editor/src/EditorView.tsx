@@ -220,6 +220,7 @@ function EditableParagraph({
   selected,
   autoFocus,
   placeholder,
+  listMarker,
   onFocus,
   onRuns,
   onSplit
@@ -228,6 +229,7 @@ function EditableParagraph({
   selected: boolean;
   autoFocus?: boolean;
   placeholder?: string;
+  listMarker?: string;
   onFocus: () => void;
   onRuns: (runs: ParagraphRun[]) => void;
   onSplit?: (offset: number) => void;
@@ -257,7 +259,7 @@ function EditableParagraph({
     selection?.addRange(range);
   }, [autoFocus]);
 
-  return (
+  const paragraphNode = (
     <div
       ref={ref}
       className={`editable-paragraph${selected ? " is-selected" : ""}${placeholder ? " show-placeholder" : ""}`}
@@ -286,6 +288,14 @@ function EditableParagraph({
         onSplit(before.toString().length);
       }}
     />
+  );
+
+  if (!listMarker) return paragraphNode;
+  return (
+    <div className="editable-list-row">
+      <span className="editable-list-marker" aria-hidden="true">{listMarker}</span>
+      {paragraphNode}
+    </div>
   );
 }
 
@@ -506,13 +516,6 @@ export default function EditorView({
     inlineFormatRef.current = applyInlineFormat;
   });
 
-  function insertTextAtSelection(text: string) {
-    const editable = editableElementAtSelection();
-    if (!editable) return;
-    editable.focus();
-    document.execCommand("insertText", false, text);
-  }
-
   function insertBodyBlock(block: DocumentBlock, afterIndex?: number) {
     const index = afterIndex ?? (selection?.kind === "body" ? selection.index + 1 : model.blocks.length);
     commit(() => {
@@ -536,6 +539,12 @@ export default function EditorView({
         ...(block.spaceBefore !== undefined ? { spaceBefore: block.spaceBefore } : {}),
         ...(block.spaceAfter !== undefined ? { spaceAfter: block.spaceAfter } : {}),
         ...(block.tabStops ? { tabStops: block.tabStops } : {}),
+        ...(block.bulleted ? { bulleted: true } : {}),
+        ...(block.numbered ? { numbered: true } : {}),
+        ...(block.bulletType ? { bulletType: block.bulletType } : {}),
+        ...(block.numberType ? { numberType: block.numberType } : {}),
+        ...(block.listLevel !== undefined ? { listLevel: block.listLevel } : {}),
+        ...(block.listId !== undefined ? { listId: block.listId } : {}),
         runs: right.length > 0 ? right : [{ type: "text", text: "" }]
       };
       model.blocks.splice(index + 1, 0, next);
@@ -618,6 +627,46 @@ export default function EditorView({
       for (const change of changes) change.block.runs = change.runs;
     });
     setFindResult(count);
+  }
+
+  function toggleList(kind: "bullet" | "number") {
+    if (!selectedParagraph) return;
+    commit(() => {
+      const block = selectedParagraph;
+      const active = kind === "bullet" ? block.bulleted : block.numbered;
+      if (active) {
+        delete block.bulleted;
+        delete block.numbered;
+        delete block.bulletType;
+        delete block.numberType;
+        delete block.listLevel;
+        delete block.listId;
+        return;
+      }
+
+      let maxListId = 0;
+      const track = (paragraph: ParagraphBlock) => {
+        if (paragraph.listId !== undefined) maxListId = Math.max(maxListId, paragraph.listId);
+      };
+      forEachParagraph(model.blocks, track);
+      forEachParagraph(model.header, track);
+      forEachParagraph(model.footer, track);
+
+      if (kind === "bullet") {
+        block.bulleted = true;
+        delete block.numbered;
+        block.bulletType = "BULLET_TYPE_ELLIPSE";
+        delete block.numberType;
+      } else {
+        block.numbered = true;
+        delete block.bulleted;
+        block.numberType = "NUMBER_TYPE_NUMBER_DOT";
+        delete block.bulletType;
+      }
+      block.listLevel = 1;
+      block.listId = maxListId + 1;
+      block.leftIndent = 25;
+    });
   }
 
   function applyMarginPreset(preset: "normal" | "narrow" | "wide") {
@@ -867,6 +916,21 @@ export default function EditorView({
   const defaultStyle = model.styles.find((style) => style.name === "hvl-default") ?? model.styles.find((style) => style.name === "default");
   const pages = paginate(model.blocks);
   const counts = countDocumentText([...model.blocks, ...model.header, ...model.footer]);
+  const listMarkers = new Map<number, string>();
+  {
+    const counters = new Map<string, number>();
+    model.blocks.forEach((block, index) => {
+      if (block.type !== "paragraph") return;
+      if (block.bulleted) {
+        listMarkers.set(index, "•");
+      } else if (block.numbered) {
+        const key = String(block.listId ?? "anon");
+        const next = (counters.get(key) ?? 0) + 1;
+        counters.set(key, next);
+        listMarkers.set(index, `${next}.`);
+      }
+    });
+  }
 
   const pageContentWidthPt = widthPt - page.margins.left - page.margins.right;
 
@@ -984,6 +1048,7 @@ export default function EditorView({
               ? "Metni yazmak için tıklayın…"
               : undefined
           }
+          listMarker={listMarkers.get(index)}
           onFocus={() => setSelection({ kind: "body", index })}
           onRuns={(runs) => editRuns(block, runs, `body:${index}`)}
           onSplit={(offset) => splitBodyParagraph(index, offset)}
@@ -1304,8 +1369,8 @@ export default function EditorView({
           <button type="button" className="tool tool-wide" onClick={insertTable}>Tablo ekle</button>
           <button type="button" className="tool tool-wide" onClick={addParagraph}>Paragraf</button>
           <button type="button" className="tool tool-wide" onClick={addPageBreak}>Sayfa sonu</button>
-          <button type="button" className="tool" title="Madde işareti ekle" onMouseDown={(event) => event.preventDefault()} onClick={() => insertTextAtSelection("• ")}>•</button>
-          <button type="button" className="tool" title="Numaralı madde ekle" onMouseDown={(event) => event.preventDefault()} onClick={() => insertTextAtSelection("1. ")}>1.</button>
+          <button type="button" className={`tool${selectedParagraph?.bulleted ? " is-active" : ""}`} title="Madde işaretli liste" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleList("bullet")}>•</button>
+          <button type="button" className={`tool${selectedParagraph?.numbered ? " is-active" : ""}`} title="Numaralı liste" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleList("number")}>1.</button>
           <button type="button" className="tool tool-wide" onClick={addHeader}>Üst bilgi</button>
           <button type="button" className="tool tool-wide" onClick={addFooter}>Alt bilgi</button>
           <button type="button" className="tool tool-wide" title="Sayfa yönünü değiştir" onClick={toggleOrientation}>

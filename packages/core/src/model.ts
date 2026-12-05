@@ -68,6 +68,18 @@ export interface ParagraphBlock {
   spaceBefore?: number;
   spaceAfter?: number;
   tabStops?: TabStop[];
+  /** UYAP bulleted list flag. */
+  bulleted?: boolean;
+  /** UYAP numbered list flag. */
+  numbered?: boolean;
+  /** Observed UYAP BulletType, for example BULLET_TYPE_ELLIPSE. */
+  bulletType?: string;
+  /** Observed UYAP NumberType, for example NUMBER_TYPE_NUMBER_DOT. */
+  numberType?: string;
+  /** List nesting level, 0 or 1 in observed files. */
+  listLevel?: number;
+  /** Groups consecutive list items; UYAP uses small integers. */
+  listId?: number;
 }
 
 export interface PageBreakBlock { type: "pageBreak"; }

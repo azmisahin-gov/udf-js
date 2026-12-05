@@ -450,3 +450,8 @@ body { overflow: hidden; }
 .find-panel-actions span { color: var(--muted); font-size: 11px; }
 .find-hint { margin: 8px 0 0; color: var(--muted); font-size: 10.5px; line-height: 1.4; }
 @media (max-width: 720px) { .find-panel { top: auto; bottom: 44px; left: 10px; right: 10px; width: auto; } }
+
+/* ---------- Lists ---------- */
+.editable-list-row { display: flex; align-items: flex-start; gap: 6pt; }
+.editable-list-row > .editable-paragraph { flex: 1; min-width: 0; }
+.editable-list-marker { flex: none; min-width: 16pt; padding-top: 1px; color: inherit; text-align: right; user-select: none; }

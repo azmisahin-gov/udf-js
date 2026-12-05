@@ -53,26 +53,38 @@ function rightLine(document: UdfDocument, text: string, marks: TextMarks = BASE)
   p(document, text, { alignment: "right", marks });
 }
 
+function nextListId(document: UdfDocument): number {
+  let max = 0;
+  for (const block of document.blocks) {
+    if (block.type === "paragraph" && block.listId !== undefined) {
+      max = Math.max(max, block.listId);
+    }
+  }
+  return max + 1;
+}
+
 function bullets(document: UdfDocument, items: string[]): void {
+  if (items.length === 0) return;
+  const listId = nextListId(document);
   for (const item of items) {
-    p(document, "• " + item, {
-      alignment: "justify",
-      marks: BASE,
-      leftIndent: 14,
-      firstLineIndent: -8
-    });
+    const block = addParagraph(document, item, { alignment: "justify", marks: BASE, leftIndent: 25 });
+    block.bulleted = true;
+    block.bulletType = "BULLET_TYPE_ELLIPSE";
+    block.listLevel = 1;
+    block.listId = listId;
   }
 }
 
 function numbered(document: UdfDocument, items: string[]): void {
-  items.forEach((item, index) => {
-    p(document, index + 1 + ". " + item, {
-      alignment: "justify",
-      marks: BASE,
-      leftIndent: 14,
-      firstLineIndent: -10
-    });
-  });
+  if (items.length === 0) return;
+  const listId = nextListId(document);
+  for (const item of items) {
+    const block = addParagraph(document, item, { alignment: "justify", marks: BASE, leftIndent: 25 });
+    block.numbered = true;
+    block.numberType = "NUMBER_TYPE_NUMBER_DOT";
+    block.listLevel = 1;
+    block.listId = listId;
+  }
 }
 
 function signature(
@@ -1065,6 +1077,115 @@ export const TEMPLATES: DocumentTemplate[] = [
       preparedBy: "Ad SOYAD",
       date: "… / … / …"
     })
+  },
+  {
+    id: "bilirkisi-raporu",
+    name: "Bilirkişi Raporu",
+    description: "Görev, inceleme, yöntem, bulgular, değerlendirme, sonuç ve ekler bölümleriyle sayfa numaralı bilirkişi raporu.",
+    category: "ic",
+    tags: ["bilirkişi", "rapor", "uzman", "mahkeme"],
+    build: () => {
+      const document = report({
+        title: "BİLİRKİŞİ RAPORU",
+        subtitle: "… Mahkemesi … Esas Sayılı Dosya",
+        summary: "Bu raporda … konusundaki inceleme, uygulanan yöntem, elde edilen bulgular ve nihai kanaat özetlenmiştir.",
+        sections: [
+          {
+            heading: "1. Görev ve Yetki",
+            paragraphs: [
+              "… Mahkemesi'nin … tarihli ara kararı ile … konusunda bilirkişi olarak görevlendirilmiş bulunmaktayım.",
+              "Görev kapsamı, ara kararda belirtilen hususlarla sınırlıdır."
+            ]
+          },
+          {
+            heading: "2. İnceleme Konusu",
+            paragraphs: [
+              "İnceleme konusu, … hususunun teknik açıdan değerlendirilmesidir.",
+              "Bu kapsamda … tarihleri arasında … incelenmiştir."
+            ]
+          },
+          {
+            heading: "3. İncelenen Belgeler",
+            bullets: [
+              "… dosyası ve ekleri",
+              "… teknik belgeler ve raporlar"
+            ]
+          },
+          {
+            heading: "4. Yöntem",
+            paragraphs: [
+              "İnceleme, … yöntemi kullanılarak ve … kriterleri esas alınarak gerçekleştirilmiştir."
+            ],
+            bullets: [
+              "Belgelerin … açısından karşılaştırılması",
+              "… ölçüm ve hesaplamaların kontrolü"
+            ]
+          },
+          {
+            heading: "5. Bulgular",
+            paragraphs: ["Yapılan incelemede aşağıdaki bulgulara ulaşılmıştır."],
+            bullets: [
+              "…",
+              "…",
+              "…"
+            ]
+          },
+          {
+            heading: "6. Değerlendirme",
+            paragraphs: ["Bulgular, … çerçevesinde değerlendirilmiştir."],
+            table: {
+              headers: ["Konu", "Tespit", "Değerlendirme"],
+              rows: [
+                ["…", "…", "…"],
+                ["…", "…", "…"]
+              ]
+            }
+          },
+          {
+            heading: "7. Sonuç ve Kanaat",
+            paragraphs: [
+              "Sonuç olarak … kanaatine varılmıştır.",
+              "Gereğini saygılarımla arz ederim."
+            ]
+          },
+          {
+            heading: "8. Ekler",
+            bullets: ["EK-1 – …", "EK-2 – …"]
+          }
+        ],
+        preparedBy: "Bilirkişi Ad SOYAD",
+        date: "… / … / …"
+      });
+
+      while (document.blocks.length > 0) {
+        const last = document.blocks.at(-1)!;
+        if (last.type !== "paragraph" || last.runs.some((run) => run.text.trim() !== "")) break;
+        document.blocks.pop();
+      }
+
+      document.header.push({
+        type: "paragraph",
+        alignment: "right",
+        runs: [{
+          type: "text",
+          text: "Bilirkişi Raporu — Gizli",
+          marks: { fontFamily: "Times New Roman", fontSize: 9, italic: true }
+        }]
+      });
+      document.footer.push({
+        type: "paragraph",
+        runs: [{ type: "text", text: "  " }]
+      });
+      document.footerAttributes = {
+        "pageNumber-spec": "BSP32_40",
+        "pageNumber-color": "-16777216",
+        "pageNumber-fontFace": "Arial",
+        "pageNumber-fontSize": "11",
+        "pageNumber-foreStr": "Sayfa ",
+        "pageNumber-pageStartNumStr": ""
+      };
+      return document;
+    }
   },
   {
     id: "basin-aciklamasi",

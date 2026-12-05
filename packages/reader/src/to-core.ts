@@ -3,6 +3,7 @@ import type {
   DocumentAsset,
   StyleDefinition,
   TextMarks,
+  ParagraphBlock,
   ParagraphRun,
   UdfDocument
 } from "@udf-js/core";
@@ -183,6 +184,22 @@ function mapMarks(marks: UdfPreviewMarks, _issues: UdfConversionIssue[], _path: 
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
+function paragraphListAttributes(paragraph: UdfPreviewParagraph): Partial<ParagraphBlock> {
+  const attributes = paragraph.attributes;
+  const bulleted = /^(true|1)$/iu.test(attributes.Bulleted ?? "");
+  const numbered = /^(true|1)$/iu.test(attributes.Numbered ?? "");
+  const level = Number(attributes.ListLevel);
+  const listId = Number(attributes.ListId);
+  return {
+    ...(bulleted ? { bulleted: true } : {}),
+    ...(numbered ? { numbered: true } : {}),
+    ...(attributes.BulletType ? { bulletType: attributes.BulletType } : {}),
+    ...(attributes.NumberType ? { numberType: attributes.NumberType } : {}),
+    ...(Number.isSafeInteger(level) && level >= 0 ? { listLevel: level } : {}),
+    ...(Number.isSafeInteger(listId) && listId >= 0 ? { listId } : {})
+  };
+}
+
 function mapParagraph(
   paragraph: UdfPreviewParagraph,
   assets: DocumentAsset[],
@@ -209,7 +226,8 @@ function mapParagraph(
           position: stop.positionPt,
           alignmentCode: stop.alignmentCode,
           leaderCode: stop.leaderCode
-        })) } : {})
+        })) } : {}),
+        ...paragraphListAttributes(paragraph)
       });
       textRuns = [];
     }
@@ -265,7 +283,8 @@ function mapParagraph(
         position: stop.positionPt,
         alignmentCode: stop.alignmentCode,
         leaderCode: stop.leaderCode
-      })) } : {})
+      })) } : {}),
+      ...paragraphListAttributes(paragraph)
     });
   }
 
@@ -275,15 +294,6 @@ function mapParagraph(
       severity: "warning",
       path,
       message: "Satır içi görseller blok görsellere ayrıldı; görselin metin içindeki tam konumu ve paragraf hizası korunamaz."
-    });
-  }
-
-  if (paragraph.listMarker) {
-    issues.push({
-      code: "LIST_MARKER_NOT_SUPPORTED",
-      severity: "warning",
-      path,
-      message: "Liste işareti/numarası çekirdek belge modelinde temsil edilmiyor."
     });
   }
 
@@ -409,7 +419,8 @@ const MODELED_ATTRIBUTES: Record<string, ReadonlySet<string>> = {
     "color-boundary", "background", "foreground"]),
   paragraph: new Set([
     "Alignment", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "family", "size", "foreground", "background",
-    "LeftIndent", "RightIndent", "FirstLineIndent", "LineSpacing", "SpaceAbove", "SpaceBelow", "SpaceBefore", "SpaceAfter", "TabSet"
+    "LeftIndent", "RightIndent", "FirstLineIndent", "LineSpacing", "SpaceAbove", "SpaceBelow", "SpaceBefore", "SpaceAfter", "TabSet",
+    "Bulleted", "Numbered", "BulletType", "NumberType", "ListLevel", "ListId", "name", "description"
   ]),
   content: new Set([
     "startOffset", "length", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "family", "size", "foreground", "background"

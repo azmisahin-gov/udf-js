@@ -38,8 +38,9 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - `packages/writer` — normalize modelden UDF 1.8 XML/ZIP üretimi.
 - `packages/validator` — model doğrulama.
 - `packages/renderer` — modeli HTML'e çevirme.
-- `packages/templates` — 6 kategoride 34 sentetik Türkçe/İngilizce belge
-  şablonu (resmî yazışma, dilekçe, iş, iç yazışma/rapor, kişisel/kariyer).
+- `packages/templates` — 6 kategoride 35 sentetik Türkçe/İngilizce belge
+  şablonu (resmî yazışma, dilekçe, iş, iç yazışma/rapor, kişisel/kariyer);
+  bunlardan biri sayfa numaralı **Bilirkişi Raporu** şablonudur.
 - `apps/web-editor` — tek sayfalık tarayıcı editörü.
 - `apps/playground` — çalıştırılabilir SDK örnekleri.
 - `docs/format-spec` — gözlemlenen yapılar, örnek envanteri, UYAP uyumluluk notları.
@@ -83,8 +84,8 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   üst/alt bilgi paragrafı **Sil** ile kaldırılır.
 - **Sayfa yönü:** **Dikey/Yatay** düğmesi `paperOrientation` değerini değiştirir.
 - **Kenar boşlukları:** Normal (15 mm), Dar (10 mm) ve Geniş (25 mm) ön ayarları.
-- **Metin araçları:** üst/alt simge, biçim temizleme, madde işareti ve numaralı
-  madde ekleme.
+- **Metin araçları:** üst/alt simge, biçim temizleme, gerçek UYAP listeleri
+  (`Bulleted` / `Numbered`, `ListId`, `ListLevel`).
 - **Paragraf paneli:** satır aralığı, önce/sonra boşluk, ilk satır girintisi ve
   aralıkları sıfırlama.
 - **Yazdır:** tarayıcı yazdırma görünümünde üst/araç çubukları gizlenir ve
@@ -124,8 +125,11 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 
 - `content.xml` içindeki bilinmeyen XML/öznitelikler kaydetmede korunmaz;
   `content.xml` dışındaki arşiv girdileri korunur.
-- İç içe tablolar ve çok büyük raporlarda tam aç/kaydet doğrulanmadı.
-- Sayfa numarası alanları ve karmaşık stiller henüz tam eşlenmedi.
+- Editör, tablo hücresi içindeki iç içe tabloyu görsel olarak göstermez; model
+  ve yazıcı bu yapıyı korur.
+- Sayfa numarası alanları opak `pageNumber-*` alt bilgi öznitelikleriyle
+  korunur; karmaşık stiller henüz tam eşlenmedi.
+- Çok büyük raporlarda tam aç/kaydet doğrulanmadı.
 
 ## Sonraki oturum hedefi
 
@@ -133,9 +137,10 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 
 Öncelikler:
 
-1. **UYAP kara kutu fixture matrisini genişlet:** `documentproperties.xml`,
-   iç içe tablolar, sayfa numarası alanları, stiller, listeler, karışık yön ve
-   sayfa sonu. UYAP Editör 5.4.20 ile üret, `content.xml` diff’i çıkar.
+1. **UYAP kara kutu fixture matrisini genişlet:** UYAP Editör 5.4.20 ile
+   listeler, sayfa numarası, sayfa sonu ve iç içe tablolar doğrulandı
+   (`rapor-fixture.udf`). Kalan: `documentproperties.xml`, stiller, karışık yön
+   ve sayfa numarası varyasyonları.
 2. **Tam aç/kaydet:** `content.xml` dışındaki arşiv girdileri korunuyor
    (`extraEntries`) ve düzenlenmemiş dosya bayt bayt geri yazılıyor. Kalan:
    düzenleme sonrasında `content.xml` içindeki bilinmeyen XML/öznitelikleri

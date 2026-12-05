@@ -107,7 +107,9 @@ describe("UDF writer", () => {
       width: "48.0",
       height: "24.0"
     });
-    expect(pageBreak.selfClosing).toBe(true);
+    expect(pageBreak.selfClosing).toBe(false);
+    const breakParagraph = getXmlChildren(pageBreak, "paragraph")[0]!;
+    expect(getXmlChildren(breakParagraph, "content")[0]!.attributes).toMatchObject({ length: "1" });
   });
 
   it("matches observed UYAP table cells and cell-image structure", () => {
@@ -349,6 +351,46 @@ describe("UDF writer", () => {
     const range = getXmlChildren(paragraph, "content")[0]!;
     expect(range.attributes).toMatchObject({ startOffset: "0", length: "1" });
     expect(getXmlText(getXmlChild(xml.root, "content")!)).toBe("\n");
+  });
+
+  it("writes UYAP bulleted and numbered list attributes", () => {
+    const document = createDocument();
+    document.blocks.push({
+      type: "paragraph",
+      bulleted: true,
+      bulletType: "BULLET_TYPE_ELLIPSE",
+      listLevel: 1,
+      listId: 1,
+      leftIndent: 25,
+      runs: [{ type: "text", text: "Madde" }]
+    });
+    document.blocks.push({
+      type: "paragraph",
+      numbered: true,
+      numberType: "NUMBER_TYPE_NUMBER_DOT",
+      listLevel: 1,
+      listId: 2,
+      leftIndent: 25,
+      runs: [{ type: "text", text: "Adım" }]
+    });
+
+    const { document: xml } = readWrittenXml(serializeUdfXml(document).bytes);
+    const elements = getXmlChild(xml.root, "elements")!;
+    const paragraphs = getXmlChildren(elements, "paragraph");
+
+    expect(paragraphs[0]!.attributes).toMatchObject({
+      Bulleted: "true",
+      BulletType: "BULLET_TYPE_ELLIPSE",
+      ListLevel: "1",
+      ListId: "1",
+      LeftIndent: "25.00"
+    });
+    expect(paragraphs[1]!.attributes).toMatchObject({
+      Numbered: "true",
+      NumberType: "NUMBER_TYPE_NUMBER_DOT",
+      ListLevel: "1",
+      ListId: "2"
+    });
   });
 
   it("copies extra archive entries verbatim but never overrides content.xml", () => {

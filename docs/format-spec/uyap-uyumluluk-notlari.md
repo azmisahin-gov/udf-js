@@ -41,8 +41,11 @@ boş paragraf yapısını birebir üretir.
 - **`paperOrientation`:** `1` dikey, `0` yatay.
 - **Boş paragraf:** Metin havuzunda tek `\n` bulunur; paragraf bunu
   `startOffset` + `length="1"` ile doğrudan referanslar. `\u200B` gerekmez.
-- **Sayfa sonu:** Boş `<page-break/>` öğesi kullanılmalıdır. Paragraf içine
-  sarmak UYAP editöründe sayfa kırmıyor.
+- **Sayfa sonu:** UYAP 5.4.20, `<page-break>` içinde tek satırlık bir paragraf
+  yazar:
+  `<page-break><paragraph><content startOffset="…" length="1" /></paragraph></page-break>`.
+  Boş `<page-break/>` bu sürümde sayfa kırmıyor; yazıcı da iç paragraflı
+  biçimi üretir.
 - **Paragraf aralığı:** Resmî şablon `SpaceAbove` / `SpaceBelow` ve
   `LineSpacing="0.08"` kullanır. `SpaceBefore` / `SpaceAfter` + 1.15 UYAP'ta
   fazla aralık üretebilir.
@@ -61,6 +64,19 @@ boş paragraf yapısını birebir üretir.
   `border="borderCell"` kullanılır; hücrelerde ek border özniteliği yoktur.
 - **Tablo sonrası:** Belgenin sonunda tablo varsa UYAP bir düzenlenebilir
   paragraf ekler.
+- **Listeler:** Madde işaretli öğe
+  `Bulleted="true" BulletType="BULLET_TYPE_ELLIPSE" ListLevel="1" ListId="1"
+  LeftIndent="25.0"`; numaralı öğe
+  `Numbered="true" NumberType="NUMBER_TYPE_NUMBER_DOT"` taşır. `ListId` ardışık
+  öğeleri gruplar. Model, okuyucu, yazıcı ve editör bu alanları destekler.
+- **Sayfa numarası:** Alt bilgi öğesi `pageNumber-spec="BSP32_40"`,
+  `pageNumber-color`, `pageNumber-fontFace`, `pageNumber-fontSize`,
+  `pageNumber-foreStr` ve `pageNumber-pageStartNumStr` öznitelikleriyle alanı
+  tanımlar. Bu öznitelikler opak olarak modele alınır ve kaydetmede korunur;
+  UYAP'ta "Sayfa 1" biçiminde görünür.
+- **İç içe tablo:** `<table>`, bir `<cell>` içinde paragraftan sonra doğrudan
+  yer alabilir. Okuyucu ve yazıcı bu yapıyı korur; editör hücre içinde yalnız
+  paragraf ve görsel gösterir.
 
 ## 3. Resmî yazı düzeni
 
@@ -102,3 +118,26 @@ birlikte yazar. `content.xml` her zaman modelden yeniden üretilir ve bu ad
 Bir dosya hiç düzenlenmeden kaydedilirse editör özgün arşiv baytlarını birebir
 geri yazar; bu durumda `content.xml` yeniden üretilmez ve bilinmeyen XML de
 korunur. Düzenleme yapıldığında `content.xml` modelden üretilir.
+
+## 7. Fixture matrisi (UYAP Editör 5.4.20)
+
+`rapor-fixture.udf` (yalnız yerel inceleme içindir, repoya eklenmez) UYAP
+Editör 5.4.20 ile üretildi ve şu yapıları içerir:
+
+- Üst bilgi: "Bilirkişi Raporu — Örnek Kurum".
+- Madde işaretli liste (3 öğe) ve numaralı liste (3 öğe).
+- 3×3 tablo; son hücrede iç içe tablo.
+- Sayfa kesmesi (2 sayfa).
+- Alt bilgide sayfa numarası: `pageNumber-spec="BSP32_40"`,
+  `pageNumber-foreStr="Sayfa "`.
+
+Doğrulama:
+
+- Okuyucu → model → yazıcı turu sonrasında 6 liste paragrafı, `Bulleted` ve
+  `pageNumber-spec` korunur.
+- Üretilen `roundtrip-out.udf` UYAP Editör 5.4.20'de açıldı: listeler, iç içe
+  tablo, üst bilgi ve "Sayfa 1/2" sayfa numarası doğru göründü.
+- Boş `<page-break/>` sayfa kırmadı; `<page-break><paragraph>…</paragraph>`
+  biçimi 2 sayfa üretti. Yazıcı bu biçimi üretir.
+- **Bilirkişi Raporu** şablonu tek sayfada üst bilgi, 8 bölüm, listeler, tablo
+  ve "Sayfa 1" alt bilgisiyle açıldı.

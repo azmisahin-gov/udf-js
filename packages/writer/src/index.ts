@@ -325,6 +325,22 @@ function serializeParagraph(
   const rightIndent = block.rightIndent ?? (inCell ? 1 : undefined);
   const indentDecimals = inCell ? 1 : 2;
   const attributes = ['Alignment="' + alignment + '"'];
+  if (block.bulleted) {
+    const bulletType = block.bulletType ?? "BULLET_TYPE_ELLIPSE";
+    assertXmlCharacters(bulletType, path + ".bulletType");
+    attributes.push('Bulleted="true"');
+    attributes.push('BulletType="' + escapeXmlAttribute(bulletType) + '"');
+  }
+  if (block.numbered) {
+    const numberType = block.numberType ?? "NUMBER_TYPE_NUMBER_DOT";
+    assertXmlCharacters(numberType, path + ".numberType");
+    attributes.push('Numbered="true"');
+    attributes.push('NumberType="' + escapeXmlAttribute(numberType) + '"');
+  }
+  if (block.bulleted || block.numbered) {
+    attributes.push('ListLevel="' + integerAttribute(block.listLevel ?? 1, path + ".listLevel", 0, 32) + '"');
+    attributes.push('ListId="' + integerAttribute(block.listId ?? 1, path + ".listId", 0, 1_000_000) + '"');
+  }
   if (leftIndent !== undefined) attributes.push('LeftIndent="' + formatNumber(leftIndent, path + ".leftIndent", -720, 720, indentDecimals) + '"');
   if (rightIndent !== undefined) attributes.push('RightIndent="' + formatNumber(rightIndent, path + ".rightIndent", -720, 720, indentDecimals) + '"');
   if (block.firstLineIndent !== undefined) attributes.push('FirstLineIndent="' + formatNumber(block.firstLineIndent, path + ".firstLineIndent", -720, 720) + '"');
@@ -408,8 +424,13 @@ function serializeBlock(
   switch (block.type) {
     case "paragraph":
       return serializeParagraph(block, pool, path, inCell);
-    case "pageBreak":
-      return "<page-break/>";
+    case "pageBreak": {
+      // UYAP 5.4.20 ignores an empty <page-break/>; it writes a one-line
+      // paragraph inside the page break instead.
+      const range = pool.append("\n");
+      return '<page-break><paragraph><content startOffset="' + range.startOffset +
+        '" length="1" /></paragraph></page-break>';
+    }
     case "image": {
       // UYAP Editor places images inside a paragraph, not as a direct child of
       // elements/cell/header. Cell images are preceded by a one-character

@@ -40,6 +40,15 @@ describe("document templates", () => {
     expect(first.blocks[0]).not.toBe(second.blocks[0]);
   });
 
+  it("ships a page-numbered expert report template", () => {
+    const template = getTemplate("bilirkisi-raporu");
+    expect(template).toBeDefined();
+    const document = template!.build();
+    expect(document.footerAttributes["pageNumber-spec"]).toBe("BSP32_40");
+    expect(document.footer.length).toBeGreaterThan(0);
+    expect(document.header.length).toBeGreaterThan(0);
+  });
+
   it("resolves templates by id", () => {
     expect(getTemplate("resmi-ust-yazi")?.category).toBe("resmi");
     expect(buildTemplate("cv").blocks.length).toBeGreaterThan(0);

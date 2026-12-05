@@ -124,6 +124,37 @@ describe("convertUdfToDocument", () => {
   });
 
 
+  it("maps UYAP bulleted and numbered list attributes", () => {
+    const pool = "Birinci\nİkinci\nAdım\n";
+    const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
+      pageFormat +
+      '<elements resolver="base">' +
+      '<paragraph Bulleted="true" BulletType="BULLET_TYPE_ELLIPSE" ListLevel="1" ListId="1" LeftIndent="25.0"><content startOffset="0" length="8"/></paragraph>' +
+      '<paragraph Bulleted="true" BulletType="BULLET_TYPE_ELLIPSE" ListLevel="1" ListId="1" LeftIndent="25.0"><content startOffset="8" length="7"/></paragraph>' +
+      '<paragraph Numbered="true" NumberType="NUMBER_TYPE_NUMBER_DOT" ListLevel="1" ListId="2" LeftIndent="25.0"><content startOffset="15" length="5"/></paragraph>' +
+      "</elements><styles><style name=\"base\" family=\"Arial\" size=\"12\"/></styles></template>";
+    const converted = convertUdfToDocument(readUdf(makeUdf(xml)));
+
+    expect(converted.document).toBeDefined();
+    const blocks = converted.document!.blocks;
+    expect(blocks[0]).toMatchObject({
+      type: "paragraph",
+      bulleted: true,
+      bulletType: "BULLET_TYPE_ELLIPSE",
+      listLevel: 1,
+      listId: 1,
+      leftIndent: 25
+    });
+    expect(blocks[1]).toMatchObject({ type: "paragraph", bulleted: true, listId: 1 });
+    expect(blocks[2]).toMatchObject({
+      type: "paragraph",
+      numbered: true,
+      numberType: "NUMBER_TYPE_NUMBER_DOT",
+      listLevel: 1,
+      listId: 2
+    });
+  });
+
   it("maps literal tab nodes and raw TabSet codes without guessing their enum meanings", () => {
     const pool = "A\tB\n";
     const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
