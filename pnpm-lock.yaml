@@ -41,6 +41,9 @@ importers:
       '@udf-js/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@udf-js/editor-adapter':
+        specifier: workspace:*
+        version: link:../../packages/editor-adapter
       '@udf-js/reader':
         specifier: workspace:*
         version: link:../../packages/reader

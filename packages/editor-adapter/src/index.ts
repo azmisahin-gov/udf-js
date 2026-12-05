@@ -1,5 +1,10 @@
 import { addParagraph, createDocument, type UdfDocument } from "@udf-js/core";
 
+export * from "./history.js";
+export * from "./draft.js";
+export * from "./image-size.js";
+export * from "./table.js";
+
 export interface PlainTextEditorState {
   text: string;
 }

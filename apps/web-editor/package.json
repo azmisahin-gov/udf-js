@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@udf-js/core": "workspace:*",
+    "@udf-js/editor-adapter": "workspace:*",
     "@udf-js/reader": "workspace:*",
     "@udf-js/renderer": "workspace:*",
     "@udf-js/writer": "workspace:*",

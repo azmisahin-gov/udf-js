@@ -86,7 +86,16 @@ Okuyucu ayrıca base64 içindeki satır sonlarını/boşlukları, `data:image/..
 
 ## 5. Açık kalanlar
 
-- Bilinmeyen XML düğümlerinin/özniteliklerinin kayıpsız korunması.
-- `documentproperties.xml` gibi ek arşiv girdilerinin kaydetmede korunması.
+- `content.xml` içindeki bilinmeyen XML düğümlerinin/özniteliklerinin kayıpsız
+  korunması.
 - İç içe tablolar ve çok büyük raporlarda tam aç/kaydet doğrulaması.
 - Gerçek UYAP Editör sürümleriyle otomatik uyumluluk testi.
+- Seçime göre kalın/italik gibi aralık bazlı biçimlendirme.
+
+## 6. Arşiv girdilerinin korunması
+
+`content.xml` dışındaki arşiv girdileri (ör. `documentproperties.xml`) artık
+kaydetmede korunur. Okuyucu tüm girdileri `entries` olarak döndürür; yazıcı
+`extraEntries` seçeneğiyle bu girdileri yeniden üretilen `content.xml` ile
+birlikte yazar. `content.xml` her zaman modelden yeniden üretilir ve bu ad
+üzerinden geçersiz kılınamaz.

@@ -351,6 +351,24 @@ describe("UDF writer", () => {
     expect(getXmlText(getXmlChild(xml.root, "content")!)).toBe("\n");
   });
 
+  it("copies extra archive entries verbatim but never overrides content.xml", () => {
+    const document = createDocument();
+    addParagraph(document, "Arşiv");
+    const properties = new TextEncoder().encode("<properties><property name='safe'/></properties>");
+
+    const entries = readZipContainer(serializeUdfXml(document, {
+      extraEntries: {
+        "documentproperties.xml": properties,
+        "content.xml": new TextEncoder().encode("<not-used/>")
+      }
+    }).bytes);
+
+    expect(new TextDecoder().decode(entries["documentproperties.xml"]!)).toBe(
+      "<properties><property name='safe'/></properties>"
+    );
+    expect(new TextDecoder().decode(entries["content.xml"]!)).toContain("<template format_id=\"1.8\"");
+  });
+
   it("rejects unknown XML extensions unless omission is explicitly requested", () => {
     const document = createDocument();
     document.extensions.push({ xml: '<custom-feature enabled="true"/>' });

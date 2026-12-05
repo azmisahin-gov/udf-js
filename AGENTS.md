@@ -57,12 +57,23 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 ## Editörün mevcut durumu
 
 - Üst çubuk: **Örnek**, **Şablon**, **Aç**, **Yeni**, **Kaydet**.
-- Araç çubuğu: biçim, font, punto, renk, hizalama, görsel boyutlandırma,
-  görsel/tablo/paragraf/sayfa sonu, taşı/sil, zoom.
+- Araç çubuğu: geri al/ileri al, biçim, font, punto, renk, hizalama, görsel
+  boyutlandırma, görsel/tablo/paragraf/sayfa sonu, taşı/sil, zoom.
 - **Şablon** doğrudan modelden resmî yazı iskeleti açar; UDF turu yoktur.
 - Açılan gerçek dosyalardaki dönüşüm uyarıları durum çubuğunda **“N uyarı”**
   olarak gösterilir.
 - Tam ekran düzen: üst çubuk/araç çubuğu sabit, yalnız sayfa alanı kayar.
+- **Geri al/ileri al:** araç çubuğu ve `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`.
+  Yazı düzenlemeleri 800 ms penceresinde tek adımda birleşir.
+- **Görsel boyutlandırma:** görsel seçilince sağ-alt tutamaçtan sürükleyerek
+  veya araç çubuğu kaydırıcısıyla; en-boy oranı korunur.
+- **Tablo araçları:** satır üst/alt, sütun sol/sağ ekleme, satır/sütun silme,
+  hücreyi temizleme ve tabloyu silme.
+- **Otomatik taslak:** model + dosya adı `localStorage`'a 900 ms gecikmeyle
+  kaydedilir; yeniden açılışta “Geri yükle / Yoksay” bandı çıkar. Başarılı
+  dosya kaydından sonra taslak silinir.
+- Açılan dosyanın `content.xml` dışındaki arşiv girdileri (ör.
+  `documentproperties.xml`) kaydetmede korunur.
 
 ## Doğrulama
 
@@ -83,8 +94,9 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 
 ## Bilinen sınırlar
 
-- Bilinmeyen XML/öznitelikler ve `documentproperties.xml` gibi ek arşiv
-  girdileri kaydetmede korunmaz.
+- `content.xml` içindeki bilinmeyen XML/öznitelikler kaydetmede korunmaz;
+  `content.xml` dışındaki arşiv girdileri korunur.
+- Seçime göre kalın/italik henüz yoktur; biçim paragrafın tamamına uygulanır.
 - İç içe tablolar ve çok büyük raporlarda tam aç/kaydet doğrulanmadı.
 - Sayfa numarası alanları ve karmaşık stiller henüz tam eşlenmedi.
 
@@ -97,11 +109,12 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 1. **UYAP kara kutu fixture matrisini genişlet:** `documentproperties.xml`,
    iç içe tablolar, sayfa numarası alanları, stiller, listeler, karışık yön ve
    sayfa sonu. UYAP Editör 5.4.20 ile üret, `content.xml` diff’i çıkar.
-2. **Tam aç/kaydet:** Bilinmeyen XML/öznitelikleri ve `content.xml` dışındaki
-   arşiv girdilerini koru. Kaynak korumalı yazım yolunu model tabanlı yazımla
-   birleştir.
-3. **Editör:** Geri al/ileri al, seçime göre kalın/italik, görseli sürükleyerek
-   boyutlandırma, otomatik taslak kaydı, daha iyi tablo hücre işlemleri.
+2. **Tam aç/kaydet:** `content.xml` dışındaki arşiv girdileri artık korunuyor
+   (`extraEntries`). Kalan: `content.xml` içindeki bilinmeyen XML/öznitelikleri
+   kaynak korumalı yazımla model tabanlı yazım arasında birleştirmek.
+3. **Editör:** Geri al/ileri al, görseli sürükleyerek boyutlandırma, otomatik
+   taslak kaydı ve genişletilmiş tablo hücre işlemleri tamamlandı. Kalan:
+   seçime göre kalın/italik.
 4. **Uyumluluk:** Üretilen dosyaları UYAP Editör’de açıp doğrula; sürüm
    farklarını belgele.
 5. **Güvenlik:** Gerçek hukuki/kişisel `.udf` dosyalarını commit etme.

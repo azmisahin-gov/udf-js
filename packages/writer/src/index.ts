@@ -11,6 +11,12 @@ export interface UdfWriterOptions {
    * when intentionally creating a new document without those extensions.
    */
   preserveUnknownXml?: boolean;
+  /**
+   * Additional archive entries to copy verbatim alongside the regenerated
+   * content.xml, such as documentproperties.xml. content.xml is always
+   * regenerated and any entry with that name is ignored.
+   */
+  extraEntries?: Readonly<Record<string, Uint8Array>>;
 }
 
 export interface UdfWriter {
@@ -528,7 +534,17 @@ export function serializeUdfXml(document: UdfDocument, options: UdfWriterOptions
     "</template>"
   ].join("\n");
 
-  return { bytes: writeZipContainer({ "content.xml": xml }), contentXml: xml, textPoolCodePoints: pool.length };
+  const entries = Object.create(null) as Record<string, Uint8Array>;
+  for (const [path, data] of Object.entries(options.extraEntries ?? {})) {
+    if (path === "content.xml") continue;
+    if (!(data instanceof Uint8Array)) {
+      fail("Extra archive entries must be Uint8Array payloads", "extraEntries." + path);
+    }
+    entries[path] = new Uint8Array(data);
+  }
+  entries["content.xml"] = new TextEncoder().encode(xml);
+
+  return { bytes: writeZipContainer(entries), contentXml: xml, textPoolCodePoints: pool.length };
 }
 
 export async function writeUdf(document: UdfDocument, options: UdfWriterOptions = {}): Promise<Uint8Array> {

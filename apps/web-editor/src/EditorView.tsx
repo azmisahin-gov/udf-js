@@ -3,17 +3,29 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type CSSProperties
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent
 } from "react";
 import type {
   DocumentBlock,
   ImageBlock,
   ParagraphBlock,
   TableBlock,
+  TableCell,
   TextAlignment,
   TextMarks,
   UdfDocument
 } from "@udf-js/core";
+import {
+  clearTableCell,
+  createEditorHistory,
+  insertTableColumn,
+  insertTableRow,
+  removeTableColumn,
+  removeTableRow,
+  resizeImageWidth,
+  type EditorHistory
+} from "@udf-js/editor-adapter";
 
 type Selection =
   | { kind: "body"; index: number }
@@ -22,6 +34,8 @@ type Selection =
   | { kind: "cell"; tableIndex: number; row: number; cell: number; blockIndex: number }
   | { kind: "table"; tableIndex: number }
   | null;
+
+export type DraftStatus = "off" | "saved" | "too-large" | "error";
 
 interface EditorViewProps {
   model: UdfDocument;
@@ -32,6 +46,9 @@ interface EditorViewProps {
   saveMessage: string | null;
   saveError: string | null;
   showSave?: boolean;
+  /** Called after any model mutation so the host can autosave. */
+  onChange?: () => void;
+  draftStatus?: DraftStatus;
 }
 
 const ZERO_WIDTH = /\u200B/gu;
@@ -147,6 +164,21 @@ function emptyParagraph(): ParagraphBlock {
   return { type: "paragraph", runs: [{ type: "text", text: "", marks: { fontFamily: "Times New Roman", fontSize: 11 } }] };
 }
 
+function emptyTableCell(): TableCell {
+  return { blocks: [emptyParagraph()] };
+}
+
+function selectionKey(selection: Selection): string | null {
+  if (!selection) return null;
+  switch (selection.kind) {
+    case "body": return `body:${selection.index}`;
+    case "header": return `header:${selection.index}`;
+    case "footer": return `footer:${selection.index}`;
+    case "cell": return `cell:${selection.tableIndex}:${selection.row}:${selection.cell}:${selection.blockIndex}`;
+    case "table": return `table:${selection.tableIndex}`;
+  }
+}
+
 function EditableParagraph({
   block,
   selected,
@@ -220,7 +252,9 @@ export default function EditorView({
   saving,
   saveMessage,
   saveError,
-  showSave = true
+  showSave = true,
+  onChange,
+  draftStatus = "off"
 }: EditorViewProps) {
   const [, setRevision] = useState(0);
   const [selection, setSelection] = useState<Selection>(null);
@@ -228,13 +262,90 @@ export default function EditorView({
   const [localError, setLocalError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [fitMode, setFitMode] = useState(true);
+  const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const imageInput = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
-  const bump = () => setRevision((value) => value + 1);
+  const historyRef = useRef<EditorHistory<UdfDocument> | null>(null);
+  if (!historyRef.current) historyRef.current = createEditorHistory<UdfDocument>();
+  const history = historyRef.current;
+  const onChangeRef = useRef(onChange);
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+
+  const bump = () => {
+    setRevision((value) => value + 1);
+    onChangeRef.current?.();
+  };
+
+  const syncHistory = () => {
+    const canUndo = history.canUndo();
+    const canRedo = history.canRedo();
+    setHistoryState((previous) =>
+      previous.canUndo === canUndo && previous.canRedo === canRedo ? previous : { canUndo, canRedo }
+    );
+  };
+
+  const checkpoint = (coalesceKey?: string) => {
+    const before = history.undoDepth();
+    history.checkpoint(model, coalesceKey ? { coalesceKey } : undefined);
+    if (history.undoDepth() !== before || history.canRedo()) syncHistory();
+  };
+
+  const commit = (mutate: () => void, coalesceKey?: string) => {
+    checkpoint(coalesceKey);
+    mutate();
+    bump();
+  };
+
+  // Typing updates the focused contentEditable directly, so it skips re-rendering.
+  const editText = (block: ParagraphBlock, text: string, key: string) => {
+    checkpoint(`text:${key}`);
+    setParagraphText(block, text);
+    onChangeRef.current?.();
+  };
 
   useEffect(() => {
+    historyRef.current?.reset();
     setSelection(null);
     setAutoFocusIndex(null);
+    setHistoryState({ canUndo: false, canRedo: false });
+  }, [model]);
+
+  const undo = () => {
+    const previous = history.undo(model);
+    if (!previous) return;
+    Object.assign(model, previous);
+    setSelection(null);
+    setAutoFocusIndex(null);
+    syncHistory();
+    bump();
+  };
+
+  const redo = () => {
+    const next = history.redo(model);
+    if (!next) return;
+    Object.assign(model, next);
+    setSelection(null);
+    setAutoFocusIndex(null);
+    syncHistory();
+    bump();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      const key = event.key.toLowerCase();
+      if (key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo(); else undo();
+      } else if (key === "y") {
+        event.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [model]);
 
   const selectedParagraph = getParagraph(model, selection);
@@ -245,31 +356,32 @@ export default function EditorView({
 
   function updateSelectedParagraph(mutate: (block: ParagraphBlock) => void) {
     if (!selectedParagraph) return;
-    mutate(selectedParagraph);
-    bump();
+    commit(() => mutate(selectedParagraph));
   }
 
   function insertBodyBlock(block: DocumentBlock, afterIndex?: number) {
     const index = afterIndex ?? (selection?.kind === "body" ? selection.index + 1 : model.blocks.length);
-    model.blocks.splice(Math.max(0, Math.min(index, model.blocks.length)), 0, block);
-    bump();
+    commit(() => {
+      model.blocks.splice(Math.max(0, Math.min(index, model.blocks.length)), 0, block);
+    });
   }
 
   function splitBodyParagraph(index: number, offset: number) {
     const block = model.blocks[index];
     if (block?.type !== "paragraph") return;
-    const text = paragraphText(block);
-    const marks = firstMarks(block);
-    setParagraphText(block, text.slice(0, offset));
-    const next: ParagraphBlock = {
-      type: "paragraph",
-      alignment: block.alignment,
-      runs: [{ type: "text", text: text.slice(offset), ...(marks ? { marks: { ...marks } } : {}) }]
-    };
-    model.blocks.splice(index + 1, 0, next);
-    setSelection({ kind: "body", index: index + 1 });
-    setAutoFocusIndex(index + 1);
-    bump();
+    commit(() => {
+      const text = paragraphText(block);
+      const marks = firstMarks(block);
+      setParagraphText(block, text.slice(0, offset));
+      const next: ParagraphBlock = {
+        type: "paragraph",
+        alignment: block.alignment,
+        runs: [{ type: "text", text: text.slice(offset), ...(marks ? { marks: { ...marks } } : {}) }]
+      };
+      model.blocks.splice(index + 1, 0, next);
+      setSelection({ kind: "body", index: index + 1 });
+      setAutoFocusIndex(index + 1);
+    });
   }
 
   function addParagraph() {
@@ -277,19 +389,18 @@ export default function EditorView({
     if (selection?.kind === "cell") {
       const table = model.blocks[selection.tableIndex];
       if (table?.type === "table") {
-        table.rows[selection.row]?.cells[selection.cell]?.blocks.splice(selection.blockIndex + 1, 0, paragraph);
-        bump();
+        commit(() => {
+          table.rows[selection.row]?.cells[selection.cell]?.blocks.splice(selection.blockIndex + 1, 0, paragraph);
+        });
         return;
       }
     }
     if (selection?.kind === "header") {
-      model.header.splice(selection.index + 1, 0, paragraph);
-      bump();
+      commit(() => { model.header.splice(selection.index + 1, 0, paragraph); });
       return;
     }
     if (selection?.kind === "footer") {
-      model.footer.splice(selection.index + 1, 0, paragraph);
-      bump();
+      commit(() => { model.footer.splice(selection.index + 1, 0, paragraph); });
       return;
     }
     insertBodyBlock(paragraph);
@@ -317,17 +428,19 @@ export default function EditorView({
     const index = selection.index;
     const target = index + direction;
     if (target < 0 || target >= model.blocks.length) return;
-    const [block] = model.blocks.splice(index, 1);
-    model.blocks.splice(target, 0, block!);
-    setSelection({ kind: "body", index: target });
-    bump();
+    commit(() => {
+      const [block] = model.blocks.splice(index, 1);
+      model.blocks.splice(target, 0, block!);
+      setSelection({ kind: "body", index: target });
+    });
   }
 
   function deleteBlock() {
     if (selection?.kind === "body") {
-      model.blocks.splice(selection.index, 1);
-      setSelection(null);
-      bump();
+      commit(() => {
+        model.blocks.splice(selection.index, 1);
+        setSelection(null);
+      });
       return;
     }
     if (selection?.kind === "cell") {
@@ -335,65 +448,83 @@ export default function EditorView({
       if (table?.type !== "table") return;
       const cell = table.rows[selection.row]?.cells[selection.cell];
       if (!cell) return;
-      cell.blocks.splice(selection.blockIndex, 1);
-      if (cell.blocks.length === 0) cell.blocks.push(emptyParagraph());
-      setSelection({ kind: "table", tableIndex: selection.tableIndex });
-      bump();
+      commit(() => {
+        cell.blocks.splice(selection.blockIndex, 1);
+        if (cell.blocks.length === 0) cell.blocks.push(emptyParagraph());
+        setSelection({ kind: "table", tableIndex: selection.tableIndex });
+      });
       return;
     }
     if (selection?.kind === "table") {
-      model.blocks.splice(selection.tableIndex, 1);
-      setSelection(null);
-      bump();
+      commit(() => {
+        model.blocks.splice(selection.tableIndex, 1);
+        setSelection(null);
+      });
     }
   }
 
-  function tableAt(): TableBlock | null {
-    if (selectedTableIndex === null) return null;
-    const block = model.blocks[selectedTableIndex];
-    return block?.type === "table" ? block : null;
+  function cellPosition(): { table: TableBlock; tableIndex: number; row: number; cell: number } | null {
+    if (selection?.kind !== "cell") return null;
+    const table = model.blocks[selection.tableIndex];
+    if (table?.type !== "table") return null;
+    return { table, tableIndex: selection.tableIndex, row: selection.row, cell: selection.cell };
   }
 
-  function addTableRow() {
-    const table = tableAt();
-    if (!table || selection?.kind !== "cell") return;
-    const template = table.rows[selection.row];
-    if (!template) return;
-    table.rows.splice(selection.row + 1, 0, {
-      cells: template.cells.map(() => ({ blocks: [emptyParagraph()] }))
+  function insertRow(where: "above" | "below") {
+    const position = cellPosition();
+    if (!position) return;
+    commit(() => {
+      if (!insertTableRow(position.table, position.row, where, emptyTableCell)) return;
+      const row = where === "above" ? position.row : position.row + 1;
+      setSelection({ kind: "cell", tableIndex: position.tableIndex, row, cell: position.cell, blockIndex: 0 });
     });
-    bump();
   }
 
-  function removeTableRow() {
-    const table = tableAt();
-    if (!table || selection?.kind !== "cell" || table.rows.length <= 1) return;
-    table.rows.splice(selection.row, 1);
-    setSelection({ kind: "table", tableIndex: selection.tableIndex });
-    bump();
+  function removeRow() {
+    const position = cellPosition();
+    if (!position) return;
+    commit(() => {
+      if (!removeTableRow(position.table, position.row)) return;
+      const row = Math.min(position.row, position.table.rows.length - 1);
+      setSelection({ kind: "cell", tableIndex: position.tableIndex, row, cell: position.cell, blockIndex: 0 });
+    });
   }
 
-  function addTableColumn() {
-    const table = tableAt();
-    if (!table || selection?.kind !== "cell") return;
-    for (const row of table.rows) {
-      row.cells.splice(selection.cell + 1, 0, { blocks: [emptyParagraph()] });
-    }
-    if (table.columnWidths) {
-      const width = table.columnWidths[selection.cell] ?? 140;
-      table.columnWidths.splice(selection.cell + 1, 0, width);
-    }
-    bump();
+  function insertColumn(where: "left" | "right") {
+    const position = cellPosition();
+    if (!position) return;
+    commit(() => {
+      if (!insertTableColumn(position.table, position.cell, where, emptyTableCell)) return;
+      const cell = where === "left" ? position.cell : position.cell + 1;
+      setSelection({ kind: "cell", tableIndex: position.tableIndex, row: position.row, cell, blockIndex: 0 });
+    });
   }
 
-  function removeTableColumn() {
-    const table = tableAt();
-    if (!table || selection?.kind !== "cell") return;
-    if ((table.rows[0]?.cells.length ?? 0) <= 1) return;
-    for (const row of table.rows) row.cells.splice(selection.cell, 1);
-    table.columnWidths?.splice(selection.cell, 1);
-    setSelection({ kind: "table", tableIndex: selection.tableIndex });
-    bump();
+  function removeColumn() {
+    const position = cellPosition();
+    if (!position) return;
+    commit(() => {
+      if (!removeTableColumn(position.table, position.cell)) return;
+      const columns = position.table.rows[0]?.cells.length ?? 1;
+      const cell = Math.min(position.cell, columns - 1);
+      setSelection({ kind: "cell", tableIndex: position.tableIndex, row: position.row, cell, blockIndex: 0 });
+    });
+  }
+
+  function clearCurrentCell() {
+    if (selection?.kind !== "cell") return;
+    const table = model.blocks[selection.tableIndex];
+    if (table?.type !== "table") return;
+    const cell = table.rows[selection.row]?.cells[selection.cell];
+    if (!cell) return;
+    commit(() => clearTableCell(cell, emptyParagraph));
+  }
+
+  function deleteTableAt(tableIndex: number) {
+    commit(() => {
+      model.blocks.splice(tableIndex, 1);
+      setSelection(null);
+    });
   }
 
   async function insertImage(event: ChangeEvent<HTMLInputElement>) {
@@ -435,7 +566,6 @@ export default function EditorView({
       const maxWidth = cellWidth ? Math.max(24, Math.min(320, cellWidth - 10)) : 320;
       const scale = Math.min(1, maxWidth / probe.naturalWidth);
       const id = `img-${Date.now()}-${Math.round(Math.random() * 1e4)}`;
-      model.assets.push({ id, mediaType: file.type, data: bytes, fileName: file.name });
       const block: ImageBlock = {
         type: "image",
         assetId: id,
@@ -443,22 +573,31 @@ export default function EditorView({
         width: Math.round(probe.naturalWidth * scale),
         height: Math.round(probe.naturalHeight * scale)
       };
+      const asset = { id, mediaType: file.type, data: bytes, fileName: file.name };
 
-      if (selection?.kind === "cell") {
-        const table = model.blocks[selection.tableIndex];
+      const currentSelection = selection;
+      if (currentSelection?.kind === "cell") {
+        const cellSelection = currentSelection;
+        const table = model.blocks[cellSelection.tableIndex];
         const cell = table?.type === "table"
-          ? table.rows[selection.row]?.cells[selection.cell]
+          ? table.rows[cellSelection.row]?.cells[cellSelection.cell]
           : undefined;
         if (cell) {
-          const insertAt = selection.blockIndex + 1;
-          cell.blocks.splice(insertAt, 0, block);
-          setSelection({ kind: "cell", tableIndex: selection.tableIndex, row: selection.row, cell: selection.cell, blockIndex: insertAt });
-          bump();
+          const insertAt = cellSelection.blockIndex + 1;
+          commit(() => {
+            model.assets.push(asset);
+            cell.blocks.splice(insertAt, 0, block);
+            setSelection({ kind: "cell", tableIndex: cellSelection.tableIndex, row: cellSelection.row, cell: cellSelection.cell, blockIndex: insertAt });
+          });
           return;
         }
       }
 
-      insertBodyBlock(block);
+      const index = currentSelection?.kind === "body" ? currentSelection.index + 1 : model.blocks.length;
+      commit(() => {
+        model.assets.push(asset);
+        model.blocks.splice(Math.max(0, Math.min(index, model.blocks.length)), 0, block);
+      });
     } catch (cause) {
       setLocalError(cause instanceof Error ? cause.message : "Görsel eklenemedi.");
     }
@@ -493,6 +632,16 @@ export default function EditorView({
   const pages = paginate(model.blocks);
 
   const pageContentWidthPt = widthPt - page.margins.left - page.margins.right;
+
+  function tableCellContentWidth(table: TableBlock, cellIndex: number): number {
+    const total = table.columnWidths?.reduce((sum, value) => sum + value, 0) ?? 0;
+    const declared = table.columnWidths?.[cellIndex];
+    const effective = declared !== undefined && total > 0
+      ? (total > pageContentWidthPt ? (declared / total) * pageContentWidthPt : declared)
+      : pageContentWidthPt / (table.rows[0]?.cells.length ?? 1);
+    return Math.max(32, effective - 8);
+  }
+
   const selectedImage = (() => {
     if (selection?.kind === "body") {
       const block = model.blocks[selection.index];
@@ -503,12 +652,7 @@ export default function EditorView({
       if (table?.type === "table") {
         const block = table.rows[selection.row]?.cells[selection.cell]?.blocks[selection.blockIndex];
         if (block?.type === "image") {
-          const total = table.columnWidths?.reduce((sum, value) => sum + value, 0) ?? 0;
-          const declared = table.columnWidths?.[selection.cell];
-          const effective = declared !== undefined && total > 0
-            ? (total > pageContentWidthPt ? (declared / total) * pageContentWidthPt : declared)
-            : pageContentWidthPt / (table.rows[0]?.cells.length ?? 1);
-          return { block, maxWidth: Math.max(32, effective - 8) };
+          return { block, maxWidth: tableCellContentWidth(table, selection.cell) };
         }
       }
     }
@@ -517,13 +661,51 @@ export default function EditorView({
 
   function resizeSelectedImage(width: number) {
     if (!selectedImage) return;
-    const ratio = selectedImage.block.width && selectedImage.block.height
-      ? selectedImage.block.height / selectedImage.block.width
-      : 1;
-    const next = Math.max(16, Math.min(Math.round(selectedImage.maxWidth), Math.round(width)));
-    selectedImage.block.width = next;
-    selectedImage.block.height = Math.round(next * ratio);
-    bump();
+    const currentWidth = selectedImage.block.width ?? Math.min(selectedImage.maxWidth, 160);
+    const currentHeight = selectedImage.block.height ?? currentWidth;
+    const size = resizeImageWidth({ width: currentWidth, height: currentHeight }, width, {
+      maxWidth: selectedImage.maxWidth
+    });
+    commit(() => {
+      selectedImage.block.width = size.width;
+      selectedImage.block.height = size.height;
+    }, `resize:${selectionKey(selection) ?? "image"}`);
+  }
+
+  function beginImageResize(
+    event: ReactPointerEvent<HTMLSpanElement>,
+    block: ImageBlock,
+    maxWidth: number,
+    key: string
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    const handle = event.currentTarget;
+    const startX = event.clientX;
+    const startSize = {
+      width: block.width ?? Math.min(maxWidth, 160),
+      height: block.height ?? Math.min(maxWidth, 160)
+    };
+    // Screen pixels to points: 1pt = 4/3 CSS px at 100% and the page is zoomed.
+    const pxToPt = 72 / (96 * zoom);
+    checkpoint(`resize:${key}`);
+    handle.setPointerCapture(event.pointerId);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const size = resizeImageWidth(startSize, startSize.width + (moveEvent.clientX - startX) * pxToPt, { maxWidth });
+      block.width = size.width;
+      block.height = size.height;
+      bump();
+    };
+    const onEnd = () => {
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", onEnd);
+      handle.removeEventListener("pointercancel", onEnd);
+      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+    };
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onEnd);
+    handle.addEventListener("pointercancel", onEnd);
   }
 
   function renderSectionBlocks(blocks: DocumentBlock[], kind: "header" | "footer") {
@@ -535,7 +717,7 @@ export default function EditorView({
             block={block}
             selected={selection?.kind === kind && selection.index === index}
             onFocus={() => setSelection({ kind, index })}
-            onText={(text) => { setParagraphText(block, text); }}
+            onText={(text) => editText(block, text, `${kind}:${index}`)}
           />
         );
       }
@@ -566,26 +748,38 @@ export default function EditorView({
               : undefined
           }
           onFocus={() => setSelection({ kind: "body", index })}
-          onText={(text) => { setParagraphText(block, text); }}
+          onText={(text) => editText(block, text, `body:${index}`)}
           onSplit={(offset) => splitBodyParagraph(index, offset)}
         />
       );
     }
     if (block.type === "image") {
+      const imageSelected = selection?.kind === "body" && selection.index === index;
       return (
         <div
           key={`body-${index}`}
-          className={`editor-image-block${selection?.kind === "body" && selection.index === index ? " is-selected" : ""}`}
+          className={`editor-image-block${imageSelected ? " is-selected" : ""}`}
           onClick={() => setSelection({ kind: "body", index })}
         >
-          {imageDataUrl(model, block.assetId)
-            ? <img src={imageDataUrl(model, block.assetId)} alt={block.alt ?? ""} style={{ width: block.width ? `${block.width}pt` : undefined, maxWidth: "100%", height: "auto" }} />
-            : <span className="editor-image-missing">Görsel bulunamadı</span>}
+          {imageDataUrl(model, block.assetId) ? (
+            <span className="image-frame">
+              <img src={imageDataUrl(model, block.assetId)} alt={block.alt ?? ""} style={{ width: block.width ? `${block.width}pt` : undefined, maxWidth: "100%", height: "auto" }} />
+              {imageSelected && (
+                <span
+                  className="image-resize-handle"
+                  role="slider"
+                  aria-label="Görsel genişliği"
+                  onPointerDown={(event) => beginImageResize(event, block, pageContentWidthPt, `body:${index}`)}
+                />
+              )}
+            </span>
+          ) : <span className="editor-image-missing">Görsel bulunamadı</span>}
         </div>
       );
     }
     if (block.type === "table") {
       const totalWidth = block.columnWidths?.reduce((sum, width) => sum + width, 0) ?? 0;
+      const cellSelected = selection?.kind === "cell" && selection.tableIndex === index;
       return (
         <div
           key={`body-${index}`}
@@ -593,11 +787,16 @@ export default function EditorView({
         >
           {selectedTableIndex === index && (
             <div className="editor-table-tools">
-              <button type="button" onClick={addTableRow}>+ Satır</button>
-              <button type="button" onClick={removeTableRow} disabled={block.rows.length <= 1}>− Satır</button>
-              <button type="button" onClick={addTableColumn}>+ Sütun</button>
-              <button type="button" onClick={removeTableColumn} disabled={(block.rows[0]?.cells.length ?? 0) <= 1}>− Sütun</button>
-              <button type="button" className="danger" onClick={deleteBlock}>Tabloyu sil</button>
+              <span className="table-tools-label">Satır</span>
+              <button type="button" onClick={() => insertRow("above")} disabled={!cellSelected} title="Üste satır ekle">↑ Ekle</button>
+              <button type="button" onClick={() => insertRow("below")} disabled={!cellSelected} title="Alta satır ekle">↓ Ekle</button>
+              <button type="button" onClick={removeRow} disabled={!cellSelected || block.rows.length <= 1}>Sil</button>
+              <span className="table-tools-label">Sütun</span>
+              <button type="button" onClick={() => insertColumn("left")} disabled={!cellSelected} title="Sola sütun ekle">← Ekle</button>
+              <button type="button" onClick={() => insertColumn("right")} disabled={!cellSelected} title="Sağa sütun ekle">→ Ekle</button>
+              <button type="button" onClick={removeColumn} disabled={!cellSelected || (block.rows[0]?.cells.length ?? 0) <= 1}>Sil</button>
+              <button type="button" onClick={clearCurrentCell} disabled={!cellSelected}>Hücreyi temizle</button>
+              <button type="button" className="danger" onClick={() => deleteTableAt(index)}>Tabloyu sil</button>
             </div>
           )}
           <table className="editor-table">
@@ -636,7 +835,7 @@ export default function EditorView({
                               block={cellBlock}
                               selected={cellSelected}
                               onFocus={() => setSelection({ kind: "cell", tableIndex: index, row: rowIndex, cell: cellIndex, blockIndex: cellBlockIndex })}
-                              onText={(text) => { setParagraphText(cellBlock, text); }}
+                              onText={(text) => editText(cellBlock, text, `cell:${index}:${rowIndex}:${cellIndex}:${cellBlockIndex}`)}
                             />
                           );
                         }
@@ -651,9 +850,24 @@ export default function EditorView({
                                 setSelection({ kind: "cell", tableIndex: index, row: rowIndex, cell: cellIndex, blockIndex: cellBlockIndex });
                               }}
                             >
-                              {source
-                                ? <img src={source} alt={cellBlock.alt ?? ""} style={{ maxWidth: "100%", height: "auto" }} />
-                                : <span className="editor-image-missing">Görsel bulunamadı</span>}
+                              {source ? (
+                                <span className="image-frame">
+                                  <img src={source} alt={cellBlock.alt ?? ""} style={{ width: cellBlock.width ? `${cellBlock.width}pt` : undefined, maxWidth: "100%", height: "auto" }} />
+                                  {cellSelected && (
+                                    <span
+                                      className="image-resize-handle"
+                                      role="slider"
+                                      aria-label="Görsel genişliği"
+                                      onPointerDown={(event) => beginImageResize(
+                                        event,
+                                        cellBlock,
+                                        tableCellContentWidth(block, cellIndex),
+                                        `cell:${index}:${rowIndex}:${cellIndex}`
+                                      )}
+                                    />
+                                  )}
+                                </span>
+                              ) : <span className="editor-image-missing">Görsel bulunamadı</span>}
                             </div>
                           );
                         }
@@ -674,6 +888,11 @@ export default function EditorView({
   return (
     <div className="editor-view">
       <div className="editor-toolbar" role="toolbar" aria-label="Biçimlendirme araç çubuğu">
+        <div className="toolbar-group">
+          <button type="button" className="tool" title="Geri al (Ctrl+Z)" aria-label="Geri al" disabled={!historyState.canUndo} onClick={undo}>↶</button>
+          <button type="button" className="tool" title="İleri al (Ctrl+Shift+Z)" aria-label="İleri al" disabled={!historyState.canRedo} onClick={redo}>↷</button>
+        </div>
+
         <div className="toolbar-group">
           <button type="button" className={`tool${selectedMarks?.bold ? " is-active" : ""}`} title="Kalın" disabled={!selectedParagraph} onClick={() => updateSelectedParagraph((block) => applyMarks(block, { bold: !firstMarks(block)?.bold }))}><strong>B</strong></button>
           <button type="button" className={`tool${selectedMarks?.italic ? " is-active" : ""}`} title="İtalik" disabled={!selectedParagraph} onClick={() => updateSelectedParagraph((block) => applyMarks(block, { italic: !firstMarks(block)?.italic }))}><em>I</em></button>
@@ -819,6 +1038,15 @@ export default function EditorView({
           </details>
         )}
         <span className="statusbar-spacer" />
+        {draftStatus !== "off" && (
+          <span className={`draft-status draft-${draftStatus}`}>
+            {draftStatus === "saved"
+              ? "Taslak kaydedildi"
+              : draftStatus === "too-large"
+                ? "Taslak çok büyük"
+                : "Taslak kaydedilemedi"}
+          </span>
+        )}
         <span className="statusbar-hint">Metni sayfada düzenleyin · Enter yeni paragraf</span>
         <span>Yerel · tarayıcıda</span>
       </div>

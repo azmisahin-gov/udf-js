@@ -1,9 +1,18 @@
-import { useState, type ChangeEvent, type DragEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { addParagraph, createDocument, type UdfDocument } from "@udf-js/core";
+import {
+  DRAFT_STORAGE_KEY,
+  DraftTooLargeError,
+  parseDraft,
+  serializeDraft,
+  type EditorDraft
+} from "@udf-js/editor-adapter";
 import { writeUdf } from "@udf-js/writer";
 import { convertUdfToDocument, readUdf } from "@udf-js/reader";
-import EditorView from "./EditorView.js";
+import EditorView, { type DraftStatus } from "./EditorView.js";
 import { buildOfficialTemplate, buildSampleDocument } from "./sample.js";
+
+const AUTOSAVE_DELAY_MS = 900;
 
 function blankDocument(): UdfDocument {
   const document = createDocument();
@@ -35,11 +44,91 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [sourceEntries, setSourceEntries] = useState<Readonly<Record<string, Uint8Array>> | null>(null);
+  const [draftAvailable, setDraftAvailable] = useState<EditorDraft | null>(null);
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftStatus, setDraftStatus] = useState<DraftStatus>("off");
+
+  const modelRef = useRef(model);
+  const fileNameRef = useRef(fileName);
+  const draftReadyRef = useRef(draftReady);
+  const autosaveTimer = useRef<number | null>(null);
+  modelRef.current = model;
+  fileNameRef.current = fileName;
+
+  useEffect(() => {
+    draftReadyRef.current = draftReady;
+  }, [draftReady]);
+
+  const persistDraft = useCallback(() => {
+    if (!draftReadyRef.current) return;
+    try {
+      const serialized = serializeDraft({
+        version: 1,
+        fileName: fileNameRef.current,
+        savedAt: Date.now(),
+        model: modelRef.current
+      });
+      window.localStorage.setItem(DRAFT_STORAGE_KEY, serialized);
+      setDraftStatus("saved");
+    } catch (cause) {
+      setDraftStatus(cause instanceof DraftTooLargeError ? "too-large" : "error");
+    }
+  }, []);
+
+  const scheduleAutosave = useCallback(() => {
+    if (!draftReadyRef.current) return;
+    if (autosaveTimer.current !== null) window.clearTimeout(autosaveTimer.current);
+    autosaveTimer.current = window.setTimeout(() => {
+      autosaveTimer.current = null;
+      persistDraft();
+    }, AUTOSAVE_DELAY_MS);
+  }, [persistDraft]);
+
+  const clearDraft = useCallback(() => {
+    if (autosaveTimer.current !== null) {
+      window.clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+    window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+    setDraftStatus("off");
+  }, []);
+
+  useEffect(() => {
+    const stored = parseDraft(window.localStorage.getItem(DRAFT_STORAGE_KEY));
+    if (stored) setDraftAvailable(stored);
+    else setDraftReady(true);
+  }, []);
+
+  useEffect(() => {
+    const flush = () => {
+      if (autosaveTimer.current !== null) {
+        window.clearTimeout(autosaveTimer.current);
+        autosaveTimer.current = null;
+        persistDraft();
+      }
+    };
+    window.addEventListener("beforeunload", flush);
+    return () => {
+      window.removeEventListener("beforeunload", flush);
+      flush();
+    };
+  }, [persistDraft]);
 
   function resetMessages() {
     setMessage(null);
     setError(null);
     setIssues([]);
+  }
+
+  function adoptNewDocument(document: UdfDocument, name: string) {
+    resetMessages();
+    setModel(document);
+    setFileName(name);
+    setSourceEntries(null);
+    setDraftAvailable(null);
+    setDraftReady(true);
+    clearDraft();
   }
 
   async function loadBytes(bytes: Uint8Array, name: string) {
@@ -57,6 +146,11 @@ export default function App() {
       setModel(conversion.document);
       setIssues(conversion.issues.map((issue) => `${issue.code}: ${issue.message}`));
       setFileName(name.toLowerCase().endsWith(".udf") ? name : name + ".udf");
+      // Keep archive entries such as documentproperties.xml so saving does not drop them.
+      setSourceEntries(source.entries);
+      setDraftAvailable(null);
+      setDraftReady(true);
+      clearDraft();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Dosya okunamadı.");
     } finally {
@@ -87,21 +181,32 @@ export default function App() {
   }
 
   function openSample() {
-    resetMessages();
-    setModel(buildSampleDocument());
-    setFileName("ornek-belge.udf");
+    adoptNewDocument(buildSampleDocument(), "ornek-belge.udf");
   }
 
   function openTemplate() {
-    resetMessages();
-    setModel(buildOfficialTemplate());
-    setFileName("resmi-yazi.udf");
+    adoptNewDocument(buildOfficialTemplate(), "resmi-yazi.udf");
   }
 
   function newDocument() {
+    adoptNewDocument(blankDocument(), "yeni-belge.udf");
+  }
+
+  function restoreDraft() {
+    if (!draftAvailable) return;
     resetMessages();
-    setModel(blankDocument());
-    setFileName("yeni-belge.udf");
+    setModel(draftAvailable.model);
+    setFileName(draftAvailable.fileName);
+    setSourceEntries(null);
+    setDraftAvailable(null);
+    setDraftReady(true);
+    setDraftStatus("saved");
+  }
+
+  function dismissDraft() {
+    setDraftAvailable(null);
+    setDraftReady(true);
+    clearDraft();
   }
 
   async function save() {
@@ -109,8 +214,12 @@ export default function App() {
     setMessage(null);
     setError(null);
     try {
-      const bytes = await writeUdf(model, { preserveUnknownXml: false });
+      const bytes = await writeUdf(model, {
+        preserveUnknownXml: false,
+        ...(sourceEntries ? { extraEntries: sourceEntries } : {})
+      });
       download(bytes, fileName);
+      clearDraft();
       setMessage("Belge UDF olarak kaydedildi. Resmî kullanımdan önce UYAP Editör’de doğrulayın.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Belge kaydedilemedi.");
@@ -134,7 +243,12 @@ export default function App() {
         <input
           className="file-name"
           value={fileName}
-          onChange={(event) => setFileName(event.currentTarget.value)}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            fileNameRef.current = value;
+            setFileName(value);
+            scheduleAutosave();
+          }}
           aria-label="Dosya adı"
           spellCheck={false}
         />
@@ -152,6 +266,17 @@ export default function App() {
         </div>
       </header>
 
+      {draftAvailable && (
+        <div className="draft-banner" role="status">
+          <span>
+            Kaydedilmemiş bir taslak bulundu ({new Date(draftAvailable.savedAt).toLocaleString("tr-TR")}).
+            Geri yüklemek ister misiniz?
+          </span>
+          <button type="button" className="primary" onClick={restoreDraft}>Geri yükle</button>
+          <button type="button" onClick={dismissDraft}>Yoksay</button>
+        </div>
+      )}
+
       {dragActive && <div className="drop-overlay">UDF dosyasını buraya bırakın</div>}
 
       <EditorView
@@ -163,6 +288,8 @@ export default function App() {
         saveMessage={message}
         saveError={error}
         showSave={false}
+        onChange={scheduleAutosave}
+        draftStatus={draftStatus}
       />
     </main>
   );
