@@ -230,6 +230,13 @@ function textFromRange(
   return pool.slice(start, end);
 }
 
+function compactBase64(value: string): string {
+  return value
+    .replace(/\s+/gu, "")
+    .replace(/-/gu, "+")
+    .replace(/_/gu, "/");
+}
+
 function imageDataUrl(element: XmlElement, warnings: Set<string>): string | undefined {
   const value = element.attributes.imageData?.trim();
   if (!value) return undefined;
@@ -237,19 +244,22 @@ function imageDataUrl(element: XmlElement, warnings: Set<string>): string | unde
   const known = [
     { signature: "iVBORw0KGgo", mime: "image/png" },
     { signature: "/9j/", mime: "image/jpeg" },
-    { signature: "R0lGOD", mime: "image/gif" }
+    { signature: "R0lGOD", mime: "image/gif" },
+    { signature: "Qk", mime: "image/bmp" },
+    { signature: "UklGR", mime: "image/webp" }
   ];
   let payload = value;
   let mime: string | undefined;
   if (value.startsWith("data:")) {
-    const match = /^data:(image\/(?:png|jpeg|gif));base64,([A-Za-z0-9+/]+={0,2})$/u.exec(value);
+    const match = /^data:(image\/(?:png|jpe?g|gif|bmp|webp));base64,([\s\S]*)$/u.exec(value);
     if (!match) {
       warnings.add("An embedded image data URI used an unsupported or invalid format and was replaced by a placeholder.");
       return undefined;
     }
-    mime = match[1];
-    payload = match[2]!;
+    mime = match[1]!.replace("image/jpg", "image/jpeg");
+    payload = compactBase64(match[2]!);
   } else {
+    payload = compactBase64(payload);
     mime = known.find((item) => payload.startsWith(item.signature))?.mime;
   }
 
@@ -257,11 +267,12 @@ function imageDataUrl(element: XmlElement, warnings: Set<string>): string | unde
     warnings.add("An embedded image exceeded the preview limit and was replaced by a placeholder.");
     return undefined;
   }
-  if (!mime || !/^[A-Za-z0-9+/]+={0,2}$/u.test(payload)) {
-    warnings.add("An image payload was retained in the source but not displayed because its PNG/JPEG/GIF signature was not recognized.");
+  const padded = payload + "=".repeat((4 - (payload.length % 4)) % 4);
+  if (!mime || !/^[A-Za-z0-9+/]*={0,2}$/u.test(padded)) {
+    warnings.add("An image payload was retained in the source but not displayed because its PNG/JPEG/GIF/BMP/WebP signature was not recognized.");
     return undefined;
   }
-  return "data:" + mime + ";base64," + payload;
+  return "data:" + mime + ";base64," + padded;
 }
 
 function imageRun(element: XmlElement, warnings: Set<string>): UdfPreviewImageRun {

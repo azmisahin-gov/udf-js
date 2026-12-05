@@ -1,0 +1,21 @@
+{
+  "name": "@udf-js/playground",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runnable UDF-JS SDK examples.",
+  "scripts": {
+    "create": "node src/create.mjs",
+    "read": "node src/read.mjs",
+    "render": "node src/render.mjs",
+    "roundtrip": "node src/roundtrip.mjs",
+    "demo": "node src/create.mjs && node src/read.mjs && node src/render.mjs && node src/roundtrip.mjs"
+  },
+  "dependencies": {
+    "@udf-js/core": "workspace:*",
+    "@udf-js/reader": "workspace:*",
+    "@udf-js/renderer": "workspace:*",
+    "@udf-js/validator": "workspace:*",
+    "@udf-js/writer": "workspace:*"
+  }
+}

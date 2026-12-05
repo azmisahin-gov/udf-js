@@ -1,0 +1,78 @@
+# UYAP uyumluluk notları
+
+Bu belge, UDF-JS'in UYAP Editör ile uyumluluk için doğruladığı yapıları ve
+resmî yazı düzeni kararlarını kaydeder.
+
+## 1. Boş UYAP belgesi
+
+UDF üretirken kendi `<styles>` ve `<properties>` değerlerini uydurmak yerine
+gerçek bir boş UYAP dosyasının yapısı temel alınır:
+
+```xml
+<?xml version="1.0" encoding="UTF-8" ?>
+
+<template format_id="1.8" >
+<content><![CDATA[
+]]></content><properties><pageFormat mediaSizeName="1"
+  leftMargin="42.525000000000006" rightMargin="42.525000000000006"
+  topMargin="42.525000000000006" bottomMargin="42.52500000000006"
+  paperOrientation="1" headerFOffset="20.0" footerFOffset="20.0" /></properties>
+<elements resolver="hvl-default" >
+<paragraph><content startOffset="0" length="1" /></paragraph>
+</elements>
+<styles><style name="default" description="Geçerli" family="Dialog" size="12"
+  bold="false" italic="false"
+  FONT_ATTRIBUTE_KEY="javax.swing.plaf.FontUIResource[family=Dialog,name=Dialog,style=plain,size=12]"
+  foreground="-13421773" /><style name="hvl-default" family="Times New Roman"
+  size="12" description="Gövde" /></styles>
+</template>
+```
+
+UDF-JS yazıcısı, belge kendi stillerini tanımlamadığında bu resmî stilleri ve
+boş paragraf yapısını birebir üretir.
+
+## 2. Doğrulanmış teknik noktalar
+
+- **Kenar boşlukları punto cinsindendir.** `42.525` punto = 15 mm (1,5 cm).
+  Milimetre değerini ham yazmak UYAP'ta belgeyi dar gösterir.
+- **`paperOrientation`:** `1` dikey, `0` yatay.
+- **Boş paragraf:** Metin havuzunda tek `\n` bulunur; paragraf bunu
+  `startOffset` + `length="1"` ile doğrudan referanslar. `\u200B` gerekmez.
+- **Sayfa sonu:** Boş `<page-break/>` öğesi kullanılmalıdır. Paragraf içine
+  sarmak UYAP editöründe sayfa kırmıyor.
+- **Paragraf aralığı:** Resmî şablon `SpaceAbove` / `SpaceBelow` ve
+  `LineSpacing="0.08"` kullanır. `SpaceBefore` / `SpaceAfter` + 1.15 UYAP'ta
+  fazla aralık üretebilir.
+- **Görseller:** `<image imageData="...">` öğesi `<paragraph>` içinde
+  bulunmalıdır; doğrudan `elements`, `cell` veya `header` altına konmamalıdır.
+- **Tablolar:** `columnSpans` tam sayı olmalı; hücrelerde paylaşılan border
+  öznitelikleri yerine tabloda `border="borderCell"` kullanılmalıdır.
+
+## 3. Resmî yazı düzeni
+
+- A4 dikey, Times New Roman 12 pt, siyah.
+- 15 mm kenar boşluğu.
+- 1,25 cm ilk satır girintisi, iki yana yaslı gövde.
+- Muhatap ortalanmış, kalın, büyük harf.
+- Tarih ve imza sağa yaslı.
+- `Ek:` listesi solda.
+- Tek sayfada sayfa numarası yok; alt bilgiye uygulama adı/sürümü yazılmaz.
+
+## 4. Görsel desteği
+
+UDF-JS, `imageData` içinde gömülü PNG/JPEG/GIF görselleri destekler:
+
+- Gövde görseli,
+- Tablo hücresi içi görsel,
+- Hücre genişliğine göre otomatik küçültme,
+- Görsel seçildiğinde genişlik kaydırıcısı.
+
+Okuyucu ayrıca base64 içindeki satır sonlarını/boşlukları, `data:image/...`
+önekini, eksik dolguyu ve BMP/WebP görüntülemeyi tolere eder.
+
+## 5. Açık kalanlar
+
+- Bilinmeyen XML düğümlerinin/özniteliklerinin kayıpsız korunması.
+- `documentproperties.xml` gibi ek arşiv girdilerinin kaydetmede korunması.
+- İç içe tablolar ve çok büyük raporlarda tam aç/kaydet doğrulaması.
+- Gerçek UYAP Editör sürümleriyle otomatik uyumluluk testi.

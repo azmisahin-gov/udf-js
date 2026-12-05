@@ -173,4 +173,25 @@ describe("extractUdfPagePreview", () => {
     expect(image?.type).toBe("image");
     if (image?.type === "image") expect(image.dataUrl).toContain("data:image/png;base64,");
   });
+
+  it("accepts image payloads with whitespace, a data URI prefix and missing padding", () => {
+    const base64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/A94AAAAASUVORK5CYII=";
+    const withWhitespace = base64.slice(0, 24) + "\n   " + base64.slice(24);
+    const withoutPadding = base64.replace(/=+$/u, "");
+    const xml = [
+      "<template><content><![CDATA[]]></content><elements>",
+      '<image imageData="' + withWhitespace + '" width="1" height="1"/>',
+      '<image imageData="data:image/png;base64,' + base64 + '" width="1" height="1"/>',
+      '<image imageData="' + withoutPadding + '" width="1" height="1"/>',
+      "</elements></template>"
+    ].join("");
+    const result = readUdf(writeZipContainer({ "content.xml": xml }));
+    const preview = extractUdfPagePreview(result);
+    const blocks = preview.pages[0]?.blocks ?? [];
+    expect(blocks).toHaveLength(3);
+    for (const block of blocks) {
+      expect(block.type).toBe("image");
+      if (block.type === "image") expect(block.dataUrl).toContain("data:image/png;base64,");
+    }
+  });
 });

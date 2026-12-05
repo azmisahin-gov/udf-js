@@ -45,7 +45,16 @@ export function createDocument(options: CreateDocumentOptions = {}): UdfDocument
 export function addParagraph(
   document: UdfDocument,
   text: string,
-  options: { alignment?: TextAlignment; marks?: TextMarks } = {}
+  options: {
+    alignment?: TextAlignment;
+    marks?: TextMarks;
+    leftIndent?: number;
+    rightIndent?: number;
+    firstLineIndent?: number;
+    lineSpacing?: number;
+    spaceBefore?: number;
+    spaceAfter?: number;
+  } = {}
 ): ParagraphBlock {
   const run: TextRun = {
     type: "text",
@@ -56,7 +65,13 @@ export function addParagraph(
   const paragraph: ParagraphBlock = {
     type: "paragraph",
     runs: [run],
-    ...(options.alignment ? { alignment: options.alignment } : {})
+    ...(options.alignment ? { alignment: options.alignment } : {}),
+    ...(options.leftIndent !== undefined ? { leftIndent: options.leftIndent } : {}),
+    ...(options.rightIndent !== undefined ? { rightIndent: options.rightIndent } : {}),
+    ...(options.firstLineIndent !== undefined ? { firstLineIndent: options.firstLineIndent } : {}),
+    ...(options.lineSpacing !== undefined ? { lineSpacing: options.lineSpacing } : {}),
+    ...(options.spaceBefore !== undefined ? { spaceBefore: options.spaceBefore } : {}),
+    ...(options.spaceAfter !== undefined ? { spaceAfter: options.spaceAfter } : {})
   };
 
   document.blocks.push(paragraph);

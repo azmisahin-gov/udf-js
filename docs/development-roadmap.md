@@ -54,6 +54,7 @@
 ## Phase 5 — Web editor
 
 - [x] Browser-local UDF file opening and source inspection.
+- [x] Single-page A4 editor with in-page text editing, formatting, tables, page breaks, image insertion (including inside table cells), drag-and-drop opening and an in-app synthetic sample document.
 - [x] Show archive entries, format identifier, and the text pool.
 - [x] Show a readable plain-text view with copy support, table separators, and separate header/footer text.
 - [x] Show heuristic official-letter field groups with confidence and a plain-text fallback.

@@ -176,19 +176,48 @@ describe("UDF writer", () => {
       SpaceBelow: "5.00"
     });
     expect(range.attributes).toMatchObject({ italic: "true", superscript: "true", background: "-4404" });
-    expect(table.attributes).toMatchObject({ tableName: "Biçim tablosu", columnSpans: "120.00,180.00" });
+    expect(table.attributes).toMatchObject({ tableName: "Biçim tablosu", columnSpans: "120,180" });
     expect(row.attributes.height).toBe("22.00");
-    expect(cell.attributes).toMatchObject({
-      colspan: "2",
-      align: "vcenter",
-      fillColor: "-65536",
-      borderWidth: "1.50",
-      borderColor: "-16777216",
-      borderSpec: "5",
-      borderStyle: "borderStyle-dashed"
-    });
+    // UYAP cells carry only span attributes; borders come from the table.
+    expect(cell.attributes).toMatchObject({ colspan: "2" });
+    expect(cell.attributes).not.toHaveProperty("align");
+    expect(cell.attributes).not.toHaveProperty("fillColor");
+    expect(cell.attributes).not.toHaveProperty("borderWidth");
   });
 
+
+  it("includes header and footer text in the shared pool before writing ranges", () => {
+    const document = createDocument();
+    document.header.push({
+      type: "paragraph",
+      runs: [{ type: "text", text: "ÜST BİLGİ" }]
+    });
+    document.footer.push({
+      type: "paragraph",
+      runs: [{ type: "text", text: "ALT BİLGİ" }]
+    });
+    addParagraph(document, "Gövde metni");
+    addParagraph(document, "İkinci paragraf");
+
+    const { document: xml } = readWrittenXml(serializeUdfXml(document).bytes);
+    const pool = getXmlText(getXmlChild(xml.root, "content")!);
+    const poolLength = Array.from(pool).length;
+
+    expect(pool).toContain("ÜST BİLGİ");
+    expect(pool).toContain("Gövde metni");
+    expect(pool).toContain("ALT BİLGİ");
+
+    for (const name of ["content", "tab", "image"]) {
+      for (const element of allElements(xml.root, name)) {
+        if (element.attributes.startOffset === undefined) continue;
+        const start = Number(element.attributes.startOffset);
+        const length = Number(element.attributes.length);
+        expect(Number.isSafeInteger(start) && start >= 0).toBe(true);
+        expect(Number.isSafeInteger(length) && length >= 0).toBe(true);
+        expect(start + length).toBeLessThanOrEqual(poolLength);
+      }
+    }
+  });
 
   it("writes explicit tab runs, tab-stop codes and opaque page-number section attributes", () => {
     const document = createDocument();
@@ -229,7 +258,7 @@ describe("UDF writer", () => {
     expect(getXmlText(getXmlChild(parsed.root, "content")!)).toBe("Adı\tNumara\n");
   });
 
-  it("rejects heterogeneous per-edge cell borders rather than flattening them", () => {
+  it("omits cell-level border styling because UYAP takes borders from the table", () => {
     const document = createDocument();
     document.blocks.push({
       type: "table",
@@ -244,7 +273,13 @@ describe("UDF writer", () => {
       }]
     });
 
-    expect(() => serializeUdfXml(document)).toThrow(/independent per-edge styles cannot be serialized without loss/u);
+    const { document: xml } = readWrittenXml(serializeUdfXml(document).bytes);
+    const table = allElements(xml.root, "table")[0]!;
+    const cell = allElements(table, "cell")[0]!;
+    expect(table.attributes.border).toBe("borderCell");
+    expect(cell.attributes).not.toHaveProperty("borderWidth");
+    expect(cell.attributes).not.toHaveProperty("borderSpec");
+    expect(cell.attributes).not.toHaveProperty("borderStyle");
   });
 
   it("escapes CDATA terminators without changing text-pool content", async () => {
@@ -261,8 +296,8 @@ describe("UDF writer", () => {
     const { document: xml } = readWrittenXml(result.bytes);
     const paragraph = allElements(xml.root, "paragraph")[0]!;
     const range = getXmlChildren(paragraph, "content")[0]!;
-    expect(range.attributes.length).toBe("1");
-    expect(getXmlText(getXmlChild(xml.root, "content")!)).toBe("\u200B\n");
+    expect(range.attributes).toMatchObject({ startOffset: "0", length: "1" });
+    expect(getXmlText(getXmlChild(xml.root, "content")!)).toBe("\n");
   });
 
   it("rejects unknown XML extensions unless omission is explicitly requested", () => {
