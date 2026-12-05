@@ -141,3 +141,7 @@ Doğrulama:
   biçimi 2 sayfa üretti. Yazıcı bu biçimi üretir.
 - **Bilirkişi Raporu** şablonu tek sayfada üst bilgi, 8 bölüm, listeler, tablo
   ve "Sayfa 1" alt bilgisiyle açıldı.
+
+Not: UYAP Editör 5.4.20 tek başına `documentproperties.xml` üretmedi; bu girdi
+kurumsal UYAP entegrasyonunda gelebilir. Yazıcı, dosyada mevcutsa bu girdiyi
+`extraEntries` ile korur.

@@ -139,8 +139,9 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 
 1. **UYAP kara kutu fixture matrisini genişlet:** UYAP Editör 5.4.20 ile
    listeler, sayfa numarası, sayfa sonu ve iç içe tablolar doğrulandı
-   (`rapor-fixture.udf`). Kalan: `documentproperties.xml`, stiller, karışık yön
-   ve sayfa numarası varyasyonları.
+   (`rapor-fixture.udf`). `documentproperties.xml` tek başına editörde
+   üretilmedi (kurumsal entegrasyonda gelebilir; yazıcı mevcutsa korur). Kalan:
+   stiller, karışık yön ve sayfa numarası varyasyonları.
 2. **Tam aç/kaydet:** `content.xml` dışındaki arşiv girdileri korunuyor
    (`extraEntries`) ve düzenlenmemiş dosya bayt bayt geri yazılıyor. Kalan:
    düzenleme sonrasında `content.xml` içindeki bilinmeyen XML/öznitelikleri
