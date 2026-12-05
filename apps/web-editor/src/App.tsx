@@ -53,6 +53,8 @@ export default function App() {
   const fileNameRef = useRef(fileName);
   const draftReadyRef = useRef(draftReady);
   const autosaveTimer = useRef<number | null>(null);
+  const originalBytesRef = useRef<Uint8Array | null>(null);
+  const dirtyRef = useRef(false);
   modelRef.current = model;
   fileNameRef.current = fileName;
 
@@ -84,6 +86,11 @@ export default function App() {
       persistDraft();
     }, AUTOSAVE_DELAY_MS);
   }, [persistDraft]);
+
+  const handleModelChange = useCallback(() => {
+    dirtyRef.current = true;
+    scheduleAutosave();
+  }, [scheduleAutosave]);
 
   const clearDraft = useCallback(() => {
     if (autosaveTimer.current !== null) {
@@ -126,6 +133,8 @@ export default function App() {
     setModel(document);
     setFileName(name);
     setSourceEntries(null);
+    originalBytesRef.current = null;
+    dirtyRef.current = false;
     setDraftAvailable(null);
     setDraftReady(true);
     clearDraft();
@@ -148,6 +157,8 @@ export default function App() {
       setFileName(name.toLowerCase().endsWith(".udf") ? name : name + ".udf");
       // Keep archive entries such as documentproperties.xml so saving does not drop them.
       setSourceEntries(source.entries);
+      originalBytesRef.current = source.originalBytes;
+      dirtyRef.current = false;
       setDraftAvailable(null);
       setDraftReady(true);
       clearDraft();
@@ -198,6 +209,8 @@ export default function App() {
     setModel(draftAvailable.model);
     setFileName(draftAvailable.fileName);
     setSourceEntries(null);
+    originalBytesRef.current = null;
+    dirtyRef.current = true;
     setDraftAvailable(null);
     setDraftReady(true);
     setDraftStatus("saved");
@@ -214,11 +227,22 @@ export default function App() {
     setMessage(null);
     setError(null);
     try {
+      // An unedited file is written back byte-for-byte so unknown XML and
+      // archive metadata survive untouched.
+      if (!dirtyRef.current && originalBytesRef.current) {
+        download(originalBytesRef.current, fileName);
+        clearDraft();
+        setMessage("Belge değiştirilmedi; özgün UDF baytları korunarak kaydedildi.");
+        return;
+      }
+
       const bytes = await writeUdf(model, {
         preserveUnknownXml: false,
         ...(sourceEntries ? { extraEntries: sourceEntries } : {})
       });
       download(bytes, fileName);
+      originalBytesRef.current = bytes;
+      dirtyRef.current = false;
       clearDraft();
       setMessage("Belge UDF olarak kaydedildi. Resmî kullanımdan önce UYAP Editör’de doğrulayın.");
     } catch (cause) {
@@ -288,7 +312,7 @@ export default function App() {
         saveMessage={message}
         saveError={error}
         showSave={false}
-        onChange={scheduleAutosave}
+        onChange={handleModelChange}
         draftStatus={draftStatus}
       />
     </main>

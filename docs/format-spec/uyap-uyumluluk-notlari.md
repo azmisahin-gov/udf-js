@@ -99,3 +99,7 @@ kaydetmede korunur. Okuyucu tüm girdileri `entries` olarak döndürür; yazıc�
 `extraEntries` seçeneğiyle bu girdileri yeniden üretilen `content.xml` ile
 birlikte yazar. `content.xml` her zaman modelden yeniden üretilir ve bu ad
 üzerinden geçersiz kılınamaz.
+
+Bir dosya hiç düzenlenmeden kaydedilirse editör özgün arşiv baytlarını birebir
+geri yazar; bu durumda `content.xml` yeniden üretilmez ve bilinmeyen XML de
+korunur. Düzenleme yapıldığında `content.xml` modelden üretilir.

@@ -74,6 +74,8 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   dosya kaydından sonra taslak silinir.
 - Açılan dosyanın `content.xml` dışındaki arşiv girdileri (ör.
   `documentproperties.xml`) kaydetmede korunur.
+- Açılan dosya hiç düzenlenmeden kaydedilirse özgün UDF baytları birebir geri
+  yazılır; `content.xml` yeniden üretilmez.
 
 ## Doğrulama
 
@@ -109,9 +111,10 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 1. **UYAP kara kutu fixture matrisini genişlet:** `documentproperties.xml`,
    iç içe tablolar, sayfa numarası alanları, stiller, listeler, karışık yön ve
    sayfa sonu. UYAP Editör 5.4.20 ile üret, `content.xml` diff’i çıkar.
-2. **Tam aç/kaydet:** `content.xml` dışındaki arşiv girdileri artık korunuyor
-   (`extraEntries`). Kalan: `content.xml` içindeki bilinmeyen XML/öznitelikleri
-   kaynak korumalı yazımla model tabanlı yazım arasında birleştirmek.
+2. **Tam aç/kaydet:** `content.xml` dışındaki arşiv girdileri korunuyor
+   (`extraEntries`) ve düzenlenmemiş dosya bayt bayt geri yazılıyor. Kalan:
+   düzenleme sonrasında `content.xml` içindeki bilinmeyen XML/öznitelikleri
+   kaynak korumalı yazımla korumak.
 3. **Editör:** Geri al/ileri al, görseli sürükleyerek boyutlandırma, otomatik
    taslak kaydı ve genişletilmiş tablo hücre işlemleri tamamlandı. Kalan:
    seçime göre kalın/italik.
