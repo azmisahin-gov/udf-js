@@ -38,6 +38,8 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - `packages/writer` — normalize modelden UDF 1.8 XML/ZIP üretimi.
 - `packages/validator` — model doğrulama.
 - `packages/renderer` — modeli HTML'e çevirme.
+- `packages/templates` — 6 kategoride 34 sentetik Türkçe/İngilizce belge
+  şablonu (resmî yazışma, dilekçe, iş, iç yazışma/rapor, kişisel/kariyer).
 - `apps/web-editor` — tek sayfalık tarayıcı editörü.
 - `apps/playground` — çalıştırılabilir SDK örnekleri.
 - `docs/format-spec` — gözlemlenen yapılar, örnek envanteri, UYAP uyumluluk notları.
@@ -75,6 +77,11 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - **Üst/alt bilgi:** araç çubuğundan paragraf eklenir ve düzenlenir; seçili
   üst/alt bilgi paragrafı **Sil** ile kaldırılır.
 - **Sayfa yönü:** **Dikey/Yatay** düğmesi `paperOrientation` değerini değiştirir.
+- **Şablon galerisi:** **Şablonlar** düğmesi 6 kategoride 34 sentetik şablonu
+  aranabilir/filtrelenebilir bir galeride açar; seçilen şablon doğrudan
+  düzenlenebilir modele yüklenir.
+- **Görünüm:** **Sayfa** / **Genişlik** sığdırma ve %50–%200 hazır zoom
+  seviyeleri; `+`/`−` ile ince ayar.
 - **Durum çubuğu:** sayfa sayısı, kelime/karakter sayısı, zoom ve taslak durumu.
 - **Otomatik taslak:** model + dosya adı `localStorage`'a 900 ms gecikmeyle
   kaydedilir; yeniden açılışta “Geri yükle / Yoksay” bandı çıkar. Başarılı

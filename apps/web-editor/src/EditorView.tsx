@@ -286,7 +286,7 @@ export default function EditorView({
   const [autoFocusIndex, setAutoFocusIndex] = useState<number | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [fitMode, setFitMode] = useState(true);
+  const [fitMode, setFitMode] = useState<"page" | "width" | "none">("page");
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const imageInput = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -720,7 +720,7 @@ export default function EditorView({
   const heightMm = (heightPt * 25.4) / 72;
 
   useEffect(() => {
-    if (!fitMode) return;
+    if (fitMode === "none") return;
     const element = canvasRef.current;
     if (!element) return;
     const update = () => {
@@ -728,8 +728,10 @@ export default function EditorView({
       const availableHeight = element.clientHeight - 48;
       const pageWidthPx = (widthMm * 96) / 25.4;
       const pageHeightPx = (heightMm * 96) / 25.4;
-      const fitted = Math.min(availableWidth / pageWidthPx, availableHeight / pageHeightPx);
-      setZoom(Math.min(1, Math.max(0.3, fitted)));
+      const fitted = fitMode === "width"
+        ? availableWidth / pageWidthPx
+        : Math.min(availableWidth / pageWidthPx, availableHeight / pageHeightPx);
+      setZoom(Math.min(2, Math.max(0.25, fitted)));
     };
     update();
     const observer = new ResizeObserver(update);
@@ -1094,10 +1096,26 @@ export default function EditorView({
         </div>
 
         <div className="toolbar-group">
-          <button type="button" className="tool tool-wide" title="Sayfayı ekrana sığdır" onClick={() => setFitMode(true)}>Sığdır</button>
-          <button type="button" className="tool" title="Yakınlaştır" onClick={() => { setFitMode(false); setZoom((value) => Math.min(2, value + 0.1)); }}>+</button>
-          <button type="button" className="tool" title="Uzaklaştır" onClick={() => { setFitMode(false); setZoom((value) => Math.max(0.3, value - 0.1)); }}>−</button>
-          <span className="zoom-label">{Math.round(zoom * 100)}%</span>
+          <button type="button" className={`tool tool-wide${fitMode === "page" ? " is-active" : ""}`} title="Sayfayı ekrana sığdır" onClick={() => setFitMode("page")}>Sayfa</button>
+          <button type="button" className={`tool tool-wide${fitMode === "width" ? " is-active" : ""}`} title="Sayfa genişliğine sığdır" onClick={() => setFitMode("width")}>Genişlik</button>
+          <select
+            className="tool-select tool-size"
+            aria-label="Yakınlaştırma"
+            value={[50, 75, 100, 125, 150, 200].includes(Math.round(zoom * 100)) ? String(Math.round(zoom * 100)) : ""}
+            onChange={(event) => {
+              setFitMode("none");
+              setZoom(Number(event.currentTarget.value) / 100);
+            }}
+          >
+            {![50, 75, 100, 125, 150, 200].includes(Math.round(zoom * 100)) && (
+              <option value="">{Math.round(zoom * 100)}%</option>
+            )}
+            {[50, 75, 100, 125, 150, 200].map((percent) => (
+              <option key={percent} value={String(percent)}>{percent}%</option>
+            ))}
+          </select>
+          <button type="button" className="tool" title="Yakınlaştır" onClick={() => { setFitMode("none"); setZoom((value) => Math.min(2, value + 0.1)); }}>+</button>
+          <button type="button" className="tool" title="Uzaklaştır" onClick={() => { setFitMode("none"); setZoom((value) => Math.max(0.25, value - 0.1)); }}>−</button>
         </div>
 
         <div className="toolbar-spacer" />

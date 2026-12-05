@@ -1,0 +1,21 @@
+{
+  "name": "@udf-js/templates",
+  "version": "0.1.0",
+  "description": "Synthetic UDF document templates for Turkish and English correspondence.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist"],
+  "dependencies": { "@udf-js/core": "workspace:*" },
+  "devDependencies": {
+    "@udf-js/validator": "workspace:*",
+    "@udf-js/writer": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist"
+  }
+}

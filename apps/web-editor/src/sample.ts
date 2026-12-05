@@ -142,41 +142,4 @@ export async function buildSampleUdf(): Promise<Uint8Array> {
   return writeUdf(buildSampleDocument());
 }
 
-/** Official letter skeleton with the usual Turkish correspondence layout. */
-export function buildOfficialTemplate(): UdfDocument {
-  const document = createDocument();
-  const body = (text: string, options: Parameters<typeof addParagraph>[2] = {}) =>
-    addParagraph(document, text, options);
-  const base = { fontSize: 12, fontFamily: "Times New Roman" };
 
-  body("T.C.", { alignment: "center", marks: { ...base, bold: true } });
-  body("KURUM ADI", { alignment: "center", marks: { ...base, bold: true } });
-  body("");
-  body("MUHATAP", { alignment: "center", marks: { ...base, bold: true } });
-  body("");
-  body("Sayı : ", { marks: base });
-  body("Konu : ", { marks: { ...base, bold: true } });
-  body("İlgi : ", { marks: base });
-  body("");
-  body("Belge metnini buraya yazın.", {
-    alignment: "justify",
-    firstLineIndent: 35.43,
-    marks: base
-  });
-  body("");
-  body("Bilgilerinize arz ederim.", { marks: base });
-  body("");
-  body("Yer, Tarih", { alignment: "right", marks: base });
-  body("");
-  body("Ad SOYAD", { alignment: "right", marks: { ...base, bold: true } });
-  body("Görev", { alignment: "right", marks: base });
-  body("");
-  body("Ek:", { marks: { ...base, bold: true } });
-  body("EK-1 – Bilirkişi Raporu", { marks: base });
-  body("");
-  body("DAĞITIM :", { marks: { ...base, bold: true } });
-  body("Gereği :", { marks: base });
-  body("Bilgi :", { marks: base });
-
-  return document;
-}

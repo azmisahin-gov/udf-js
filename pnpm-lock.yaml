@@ -50,6 +50,9 @@ importers:
       '@udf-js/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
+      '@udf-js/templates':
+        specifier: workspace:*
+        version: link:../../packages/templates
       '@udf-js/writer':
         specifier: workspace:*
         version: link:../../packages/writer
@@ -104,6 +107,19 @@ importers:
       '@udf-js/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/templates:
+    dependencies:
+      '@udf-js/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@udf-js/validator':
+        specifier: workspace:*
+        version: link:../validator
+      '@udf-js/writer':
+        specifier: workspace:*
+        version: link:../writer
 
   packages/validator:
     dependencies:

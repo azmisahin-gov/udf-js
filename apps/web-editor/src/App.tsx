@@ -9,8 +9,10 @@ import {
 } from "@udf-js/editor-adapter";
 import { writeUdf } from "@udf-js/writer";
 import { convertUdfToDocument, readUdf } from "@udf-js/reader";
+import type { DocumentTemplate } from "@udf-js/templates";
 import EditorView, { type DraftStatus } from "./EditorView.js";
-import { buildOfficialTemplate, buildSampleDocument } from "./sample.js";
+import TemplateGallery from "./TemplateGallery.js";
+import { buildSampleDocument } from "./sample.js";
 
 const AUTOSAVE_DELAY_MS = 900;
 
@@ -44,6 +46,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [sourceEntries, setSourceEntries] = useState<Readonly<Record<string, Uint8Array>> | null>(null);
   const [draftAvailable, setDraftAvailable] = useState<EditorDraft | null>(null);
   const [draftReady, setDraftReady] = useState(false);
@@ -195,8 +198,13 @@ export default function App() {
     adoptNewDocument(buildSampleDocument(), "ornek-belge.udf");
   }
 
-  function openTemplate() {
-    adoptNewDocument(buildOfficialTemplate(), "resmi-yazi.udf");
+  function openTemplateGallery() {
+    setTemplateOpen(true);
+  }
+
+  function selectTemplate(template: DocumentTemplate) {
+    setTemplateOpen(false);
+    adoptNewDocument(template.build(), template.id + ".udf");
   }
 
   function newDocument() {
@@ -278,7 +286,7 @@ export default function App() {
         />
         <div className="topbar-actions">
           <button type="button" className="button" onClick={openSample} disabled={loading}>Örnek</button>
-          <button type="button" className="button" onClick={openTemplate} disabled={loading}>Şablon</button>
+          <button type="button" className="button" onClick={openTemplateGallery} disabled={loading}>Şablonlar</button>
           <label className="button">
             Aç
             <input type="file" accept=".udf,application/zip,application/octet-stream" hidden onChange={handleFileChange} />
@@ -302,6 +310,12 @@ export default function App() {
       )}
 
       {dragActive && <div className="drop-overlay">UDF dosyasını buraya bırakın</div>}
+
+      <TemplateGallery
+        open={templateOpen}
+        onClose={() => setTemplateOpen(false)}
+        onSelect={selectTemplate}
+      />
 
       <EditorView
         model={model}
