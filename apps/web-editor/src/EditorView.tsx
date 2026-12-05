@@ -415,6 +415,9 @@ export default function EditorView({
   const selectedParagraph = getParagraph(model, selection);
   const selectedMarks = selectedParagraph ? firstMarks(selectedParagraph) : undefined;
   const selectedAlignment = selectedParagraph?.alignment ?? "left";
+  const lineSpacingValue = selectedParagraph?.lineSpacing ?? 0;
+  const spaceBeforeValue = selectedParagraph?.spaceBefore ?? 0;
+  const spaceAfterValue = selectedParagraph?.spaceAfter ?? 0;
   const selectedTableIndex =
     selection?.kind === "cell" ? selection.tableIndex : selection?.kind === "table" ? selection.tableIndex : null;
 
@@ -1130,6 +1133,100 @@ export default function EditorView({
             </button>
           ))}
         </div>
+
+        <details className="tool-details">
+          <summary className="tool tool-wide" title="Paragraf aralıkları ve girinti">Paragraf ▾</summary>
+          <div className="paragraph-panel">
+            <label>
+              Satır aralığı
+              <select
+                value={String(lineSpacingValue)}
+                disabled={!selectedParagraph}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  updateSelectedParagraph((block) => {
+                    if (value === 0) delete block.lineSpacing;
+                    else block.lineSpacing = value;
+                  });
+                }}
+              >
+                {![0, 0.08, 0.15, 0.5, 1].includes(lineSpacingValue) && (
+                  <option value={String(lineSpacingValue)}>{lineSpacingValue.toFixed(2)}</option>
+                )}
+                <option value="0">1,0</option>
+                <option value="0.08">1,08</option>
+                <option value="0.15">1,15</option>
+                <option value="0.5">1,5</option>
+                <option value="1">2,0</option>
+              </select>
+            </label>
+            <label>
+              Önce
+              <select
+                value={String(spaceBeforeValue)}
+                disabled={!selectedParagraph}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  updateSelectedParagraph((block) => {
+                    if (value === 0) delete block.spaceBefore;
+                    else block.spaceBefore = value;
+                  });
+                }}
+              >
+                {![0, 6, 12, 18].includes(spaceBeforeValue) && (
+                  <option value={String(spaceBeforeValue)}>{spaceBeforeValue} pt</option>
+                )}
+                {[0, 6, 12, 18].map((value) => <option key={value} value={value}>{value} pt</option>)}
+              </select>
+            </label>
+            <label>
+              Sonra
+              <select
+                value={String(spaceAfterValue)}
+                disabled={!selectedParagraph}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  updateSelectedParagraph((block) => {
+                    if (value === 0) delete block.spaceAfter;
+                    else block.spaceAfter = value;
+                  });
+                }}
+              >
+                {![0, 6, 12, 18].includes(spaceAfterValue) && (
+                  <option value={String(spaceAfterValue)}>{spaceAfterValue} pt</option>
+                )}
+                {[0, 6, 12, 18].map((value) => <option key={value} value={value}>{value} pt</option>)}
+              </select>
+            </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={(selectedParagraph?.firstLineIndent ?? 0) > 0}
+                disabled={!selectedParagraph}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  updateSelectedParagraph((block) => {
+                    if (checked) block.firstLineIndent = 35.43;
+                    else delete block.firstLineIndent;
+                  });
+                }}
+              />
+              İlk satır girintisi
+            </label>
+            <button
+              type="button"
+              disabled={!selectedParagraph}
+              onClick={() => updateSelectedParagraph((block) => {
+                delete block.lineSpacing;
+                delete block.spaceBefore;
+                delete block.spaceAfter;
+                delete block.firstLineIndent;
+              })}
+            >
+              Aralıkları sıfırla
+            </button>
+          </div>
+        </details>
 
         {selectedImage && (
           <div className="toolbar-group image-size-group">

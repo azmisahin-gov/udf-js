@@ -82,6 +82,8 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - **Kenar boşlukları:** Normal (15 mm), Dar (10 mm) ve Geniş (25 mm) ön ayarları.
 - **Metin araçları:** üst/alt simge, biçim temizleme, madde işareti ve numaralı
   madde ekleme.
+- **Paragraf paneli:** satır aralığı, önce/sonra boşluk, ilk satır girintisi ve
+  aralıkları sıfırlama.
 - **Yazdır:** tarayıcı yazdırma görünümünde üst/araç çubukları gizlenir ve
   sayfalar A4 olarak yazdırılır.
 - **Şablon galerisi:** **Şablonlar** düğmesi 6 kategoride 34 sentetik şablonu
