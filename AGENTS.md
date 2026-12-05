@@ -86,3 +86,22 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
   girdileri kaydetmede korunmaz.
 - İç içe tablolar ve çok büyük raporlarda tam aç/kaydet doğrulanmadı.
 - Sayfa numarası alanları ve karmaşık stiller henüz tam eşlenmedi.
+
+## Sonraki oturum hedefi
+
+**Amaç:** Web editörünün bitmiş halini teslim etmek.
+
+Öncelikler:
+
+1. **UYAP kara kutu fixture matrisini genişlet:** `documentproperties.xml`,
+   iç içe tablolar, sayfa numarası alanları, stiller, listeler, karışık yön ve
+   sayfa sonu. UYAP Editör 5.4.20 ile üret, `content.xml` diff’i çıkar.
+2. **Tam aç/kaydet:** Bilinmeyen XML/öznitelikleri ve `content.xml` dışındaki
+   arşiv girdilerini koru. Kaynak korumalı yazım yolunu model tabanlı yazımla
+   birleştir.
+3. **Editör:** Geri al/ileri al, seçime göre kalın/italik, görseli sürükleyerek
+   boyutlandırma, otomatik taslak kaydı, daha iyi tablo hücre işlemleri.
+4. **Uyumluluk:** Üretilen dosyaları UYAP Editör’de açıp doğrula; sürüm
+   farklarını belgele.
+5. **Güvenlik:** Gerçek hukuki/kişisel `.udf` dosyalarını commit etme.
+   `samples/` yalnız yerel inceleme içindir.
