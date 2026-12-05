@@ -29,7 +29,8 @@ A TypeScript toolkit for inspecting, reading, and experimentally creating UDF do
 - `packages/writer` — experimental UDF 1.8 XML/ZIP serializer for supported normalized structures.
 - `packages/validator` — normalized document model validation.
 - `packages/renderer` — HTML rendering for normalized body, header/footer sections, page-number placeholders, tab runs, text marks and per-edge table formatting.
-- `apps/web-editor` — browser-based UDF file inspector.
+- `apps/web-editor` — browser-based UDF document studio: preview, source-preserving editing, raw inspection, an in-app synthetic sample and new-document creation.
+- `apps/playground` — runnable SDK examples for creating, reading, rendering and round-tripping documents.
 - `docs/format-spec` — observed format structures, sample inventory, and official reference sources.
 
 ## Quick start
@@ -45,7 +46,18 @@ pnpm typecheck
 pnpm build
 ```
 
-Open the web inspector at `/editor/`, select a local `.udf` file, review its archive entries and `content.xml`, and download the original file unchanged.
+Open the web editor at `/editor/`. It opens directly on a blank A4 page. Use **Open** to
+load a local `.udf` file (or drag one onto the page), **Save** to download the edited UDF,
+**New** for a blank document, and **Sample** for a synthetic official letter with a logo,
+chart, table and an image inside a table cell. The editor supports in-page text editing,
+text marks, alignment, tables, page breaks and image insertion; images fit inside table
+cells and wide tables are scaled to the page width.
+
+Runnable SDK examples live in `apps/playground`:
+
+```bash
+pnpm --filter @udf-js/playground demo
+```
 
 ## Reader SDK example
 
@@ -87,12 +99,16 @@ Never commit confidential, personal, or unredacted legal documents. Public fixtu
 
 ## Documentation
 
+- [Getting started (Turkish)](docs/baslangic.md)
+- [How UDF works (Turkish)](docs/format-spec/udf-nasil-calisir.md)
+- [UYAP compatibility notes](docs/format-spec/uyap-uyumluluk-notlari.md)
 - [Reader API and safety model](docs/reader-api.md)
 - [Experimental Writer API and supported mappings](docs/writer-api.md)
 - [Observed UDF 1.8 structures](docs/format-spec/observed-structures.md)
 - [Supplied sample inventory](docs/format-spec/sample-inventory.md)
 - [Official form examples versus correspondence rules](docs/format-spec/official-template-sources.md)
 - [Development roadmap](docs/development-roadmap.md)
+- [Runnable SDK examples](apps/playground/README.md)
 
 ## License
 

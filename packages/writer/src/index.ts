@@ -225,16 +225,26 @@ function serializeStyles(document: UdfDocument, resolver: string): string {
     if (definitions.has(style.name)) fail("Duplicate style name", "styles." + style.name);
     definitions.set(style.name, style);
   }
-  if (!definitions.has("default")) {
+  const hasDefault = definitions.has("default");
+  const hasResolver = definitions.has(resolver);
+  if (!hasDefault) {
     definitions.set("default", {
       name: "default", fontFamily: "Dialog", fontSize: 12, bold: false, italic: false, color: "#333333"
     });
   }
-  if (!definitions.has(resolver)) {
+  if (!hasResolver) {
     definitions.set(resolver, { name: resolver, fontFamily: "Times New Roman", fontSize: 12 });
   }
 
   const styles = [...definitions.values()].map((style) => {
+    // Match the blank UYAP template's built-in styles when the document does
+    // not define them itself.
+    if (!hasDefault && style.name === "default") {
+      return '<style name="default" description="Geçerli" family="Dialog" size="12" bold="false" italic="false" FONT_ATTRIBUTE_KEY="javax.swing.plaf.FontUIResource[family=Dialog,name=Dialog,style=plain,size=12]" foreground="-13421773" />';
+    }
+    if (!hasResolver && style.name === resolver) {
+      return '<style name="' + escapeXmlAttribute(style.name) + '" family="Times New Roman" size="12" description="Gövde" />';
+    }
     let attributes = ' name="' + escapeXmlAttribute(style.name) + '"';
     if (style.fontFamily !== undefined) {
       assertXmlCharacters(style.fontFamily, "styles." + style.name + ".fontFamily");
@@ -322,10 +332,13 @@ function serializeParagraph(
     attributes.push('TabSet="' + encoded + '"');
   }
 
+  const isEmpty = block.runs.length === 0 || block.runs.every((run) => run.text.length === 0);
   let contents = "";
-  if (block.runs.length === 0 || block.runs.every((run) => run.text.length === 0)) {
-    const range = pool.append("\u200B");
-    contents = '<content startOffset="' + range.startOffset + '" length="1" family="Times New Roman" size="12" />';
+  if (isEmpty) {
+    // Match the blank UYAP template: the pool holds one newline and the
+    // empty paragraph references it directly.
+    const range = pool.append("\n");
+    contents = '<content startOffset="' + range.startOffset + '" length="1" />';
   } else {
     block.runs.forEach((run, runIndex) => {
       if (typeof run.text !== "string") fail("Text run content must be a string", path + ".runs[" + runIndex + "]");
@@ -338,17 +351,12 @@ function serializeParagraph(
           '"' + serializeMarks(run.marks, path + ".runs[" + runIndex + "].marks") + ' />';
       }
     });
+    const lastRun = block.runs.at(-1);
+    if (!lastRun?.text.endsWith("\n")) pool.append("\n");
   }
-
-  const lastRun = block.runs.at(-1);
-  if (lastRun?.text.endsWith("\n")) {
-    // The final run already carries its paragraph terminator.
-  } else if (block.runs.length > 0 && block.runs.some((run) => run.text.length > 0)) {
-    pool.append("\n");
-  } else if (block.runs.length === 0 || block.runs.every((run) => run.text.length === 0)) {
-    pool.append("\n");
-  }
-  return "<paragraph " + attributes.join(" ") + ">" + contents + "</paragraph>";
+  return isEmpty
+    ? "<paragraph>" + contents + "</paragraph>"
+    : "<paragraph " + attributes.join(" ") + ">" + contents + "</paragraph>";
 }
 
 
@@ -364,21 +372,6 @@ function serializeSectionAttributes(attributes: Readonly<Record<string, string>>
   return pairs.length ? " " + pairs.join(" ") : "";
 }
 
-function serializeTableBorder(border: import("@udf-js/core").TableBorder, path: string): string {
-  const edgeBits: Record<"top" | "right" | "bottom" | "left", number> = {
-    top: 1, right: 2, bottom: 4, left: 8
-  };
-  const edges = border.edges ?? ["top", "right", "bottom", "left"];
-  const spec = edges.reduce((sum, edge) => sum | edgeBits[edge], 0);
-  if (!Number.isInteger(spec) || spec < 0 || spec > 15) fail("Invalid table border edges", path + ".edges");
-  const width = formatNumber(border.width, path + ".width", 0, 20);
-  const style = border.style;
-  if (!["none", "solid", "dotted", "dashed", "double"].includes(style)) fail("Unsupported table border style", path + ".style");
-  const color = colorToArgb(border.color ?? "#555555", path + ".color");
-  return 'border="borderCell" borderWidth="' + width + '" borderColor="' + color +
-    '" borderSpec="' + spec + '" borderStyle="borderStyle-' + style + '"';
-}
-
 function serializeBlock(
   block: UdfDocument["blocks"][number],
   pool: ReturnType<typeof createTextPoolBuilder>,
@@ -392,39 +385,26 @@ function serializeBlock(
     case "paragraph":
       return serializeParagraph(block, pool, path);
     case "pageBreak":
-      return "<page-break />";
-    case "image":
-      return imageXml(block.assetId, block.width, block.height, assets, pool, path);
+      return "<page-break/>";
+    case "image": {
+      // UYAP Editor places images inside a paragraph, not as a direct child of
+      // elements/cell/header. Wrap the image and reference its terminator.
+      const image = imageXml(block.assetId, block.width, block.height, assets, pool, path);
+      const terminator = pool.append("\n");
+      return '<paragraph Alignment="0">' + image +
+        '<content startOffset="' + terminator.startOffset + '" length="1" /></paragraph>';
+    }
     case "table": {
       const rows = block.rows.map((row, rowIndex) => {
         const cells = row.cells.map((cell, cellIndex) => {
           const cellPath = path + ".rows[" + rowIndex + "].cells[" + cellIndex + "]";
           const colSpan = integerAttribute(cell.colSpan ?? 1, cellPath + ".colSpan", 1, 100);
           const rowSpan = integerAttribute(cell.rowSpan ?? 1, cellPath + ".rowSpan", 1, 100);
+          // Observed UYAP cells carry only span attributes; borders come from
+          // the table's border="borderCell". Extra cell styling is not written.
           const attributes: string[] = [];
           if (colSpan > 1) attributes.push('colspan="' + colSpan + '"');
           if (rowSpan > 1) attributes.push('rowspan="' + rowSpan + '"');
-          if (cell.verticalAlign) {
-            const align = cell.verticalAlign === "middle" ? "vcenter" : cell.verticalAlign;
-            attributes.push('align="' + align + '"');
-          }
-          if (cell.backgroundColor !== undefined) {
-            attributes.push('fillColor="' + colorToArgb(cell.backgroundColor, cellPath + ".backgroundColor") + '"');
-          }
-          if (cell.borders && Object.keys(cell.borders).length > 0) {
-            const edges = Object.entries(cell.borders) as Array<[import("@udf-js/core").TableBorderEdge, Omit<import("@udf-js/core").TableBorder, "edges">]>;
-            const first = edges[0]![1];
-            const same = edges.every(([, border]) =>
-              border.width === first.width && border.style === first.style && border.color === first.color
-            );
-            if (!same) {
-              fail("UDF cell XML uses one shared border style for all borderSpec edges; independent per-edge styles cannot be serialized without loss", cellPath + ".borders");
-            }
-            attributes.push(serializeTableBorder({ ...first, edges: edges.map(([edge]) => edge) }, cellPath + ".borders"));
-          } else {
-            const border = cell.border ?? block.border;
-            if (border) attributes.push(serializeTableBorder(border, cellPath + ".border"));
-          }
 
           const cellBlocks = cell.blocks.length > 0
             ? cell.blocks.map((nested, nestedIndex) =>
@@ -443,14 +423,14 @@ function serializeBlock(
       ));
       const tableName = block.name ?? "Sabit";
       assertXmlCharacters(tableName, path + ".name");
+      // Observed columnSpans values are whole points ("100,100,...").
       const widths = block.columnWidths?.length
         ? ' columnSpans="' + block.columnWidths.map((value, index) =>
-            formatNumber(value, path + ".columnWidths[" + index + "]", 1, 3000)
+            formatNumber(value, path + ".columnWidths[" + index + "]", 1, 3000, 0)
           ).join(",") + '"'
         : "";
-      const border = block.border ? " " + serializeTableBorder(block.border, path + ".border") : ' border="borderCell"';
       return '<table tableName="' + escapeXmlAttribute(tableName) + '" columnCount="' + columnCount + '"' +
-        widths + border + ">" + rows + "</table>";
+        widths + ' border="borderCell">' + rows + "</table>";
     }
     default:
       return fail("Unsupported document block type", path);
@@ -486,31 +466,29 @@ export function serializeUdfXml(document: UdfDocument, options: UdfWriterOptions
     assets.set(asset.id, asset);
   }
 
+  // Serialize every section before reading pool.value: each section appends its
+  // text to the shared pool, so the <content> CDATA must be written last.
+  const headerXml = document.header.length || Object.keys(document.headerAttributes).length
+    ? "<header" + serializeSectionAttributes(document.headerAttributes, "header") + ">" +
+      serializeBlocks(document.header, pool, assets, "header") + "</header>"
+    : "";
   let body = serializeBlocks(document.blocks, pool, assets, "blocks");
+  const footerXml = document.footer.length || Object.keys(document.footerAttributes).length
+    ? "<footer" + serializeSectionAttributes(document.footerAttributes, "footer") + ">" +
+      serializeBlocks(document.footer, pool, assets, "footer") + "</footer>"
+    : "";
 
   if (document.blocks.length === 0) {
-    const range = pool.append("\u200B");
-    pool.append("\n");
-    body = '<paragraph Alignment="0"><content startOffset="' + range.startOffset +
-      '" length="1" family="Times New Roman" size="12" /></paragraph>';
+    const range = pool.append("\n");
+    body = '<paragraph><content startOffset="' + range.startOffset + '" length="1" /></paragraph>';
   }
 
   const xml = [
     XML_DECLARATION,
-    '<template format_id="' + escapeXmlAttribute(formatId) + '">',
+    '<template format_id="' + escapeXmlAttribute(formatId) + '" >',
     "<content><![CDATA[" + escapeCdata(pool.value) + "]]></content>",
     serializePageFormat(document),
-    '<elements resolver="' + resolver + '">' +
-      (document.header.length || Object.keys(document.headerAttributes).length
-        ? "<header" + serializeSectionAttributes(document.headerAttributes, "header") + ">" +
-          serializeBlocks(document.header, pool, assets, "header") + "</header>"
-        : "") +
-      body +
-      (document.footer.length || Object.keys(document.footerAttributes).length
-        ? "<footer" + serializeSectionAttributes(document.footerAttributes, "footer") + ">" +
-          serializeBlocks(document.footer, pool, assets, "footer") + "</footer>"
-        : "") +
-      "</elements>",
+    '<elements resolver="' + resolver + '" >' + headerXml + body + footerXml + "</elements>",
     serializeStyles(document, resolver),
     "</template>"
   ].join("\n");

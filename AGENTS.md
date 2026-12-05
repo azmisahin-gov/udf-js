@@ -1,0 +1,81 @@
+# AGENTS.md — UDF-JS
+
+Bu dosya, projeyi devralan geliştirici/ajan için hızlı bağlam ve çalışma
+kurallarıdır.
+
+## Proje nedir?
+
+UDF 1.8 belgelerini okuyan, inceleyen, düzenleyen ve yazan TypeScript
+monorepo'su; ayrıca tarayıcıda çalışan tek sayfalık bir A4 editörü.
+
+## Komutlar
+
+Gereksinimler: Node.js 22+, pnpm 10+.
+
+```bash
+corepack enable
+pnpm install
+pnpm build        # önce paketler, sonra web-editor
+pnpm test         # vitest
+pnpm typecheck
+pnpm dev          # web-editor (varsayılan Vite portu)
+```
+
+Gerekirse:
+
+```bash
+pnpm exec vite --host 0.0.0.0 --port 12000   # apps/web-editor içinde
+pnpm --filter @udf-js/playground demo        # SDK örnekleri
+```
+
+## Yapı
+
+- `packages/core` — `UdfDocument` modeli, `createDocument`, `addParagraph`.
+- `packages/xml` — kaynak koruyan, sınırlı XML ayrıştırıcı.
+- `packages/container` — güvenli ZIP ön kontrolü ve yazımı.
+- `packages/reader` — UDF okuma, düz metin, sayfa önizlemesi, kaynak korumalı
+  düzenleme, normalize modele dönüşüm.
+- `packages/writer` — normalize modelden UDF 1.8 XML/ZIP üretimi.
+- `packages/validator` — model doğrulama.
+- `packages/renderer` — modeli HTML'e çevirme.
+- `apps/web-editor` — tek sayfalık tarayıcı editörü.
+- `apps/playground` — çalıştırılabilir SDK örnekleri.
+- `docs/format-spec` — gözlemlenen yapılar, örnek envanteri, UYAP uyumluluk notları.
+
+## Değişmez kurallar
+
+- **Gerçek hukuki/kişisel `.udf` dosyalarını commit etmeyin.** `*.udf` gitignore
+  içindedir; `samples/` yalnız yerel inceleme içindir.
+- Reader özgün baytları korumalıdır; doğrulanmamış offset/enum değerleri
+  tahmin edilmemelidir.
+- Writer deneyseldir: yalnız A4 üretir, bilinmeyen XML'i varsayılan olarak
+  reddeder. Üretilen dosyalar UYAP Editör'de doğrulanmalıdır.
+- `@udf-js/core` DOM/Node API'lerinden bağımsız kalmalıdır.
+- Editör model tabanlıdır: düzenlemeler `UdfDocument` üzerinde yapılır, kayıt
+  `writeUdf` ile üretilir.
+
+## Editörün mevcut durumu
+
+- Üst çubuk: **Örnek**, **Şablon**, **Aç**, **Yeni**, **Kaydet**.
+- Araç çubuğu: biçim, font, punto, renk, hizalama, görsel boyutlandırma,
+  görsel/tablo/paragraf/sayfa sonu, taşı/sil, zoom.
+- **Şablon** doğrudan modelden resmî yazı iskeleti açar; UDF turu yoktur.
+- Açılan gerçek dosyalardaki dönüşüm uyarıları durum çubuğunda **“N uyarı”**
+  olarak gösterilir.
+- Tam ekran düzen: üst çubuk/araç çubuğu sabit, yalnız sayfa alanı kayar.
+
+## Doğrulama
+
+```bash
+pnpm typecheck && pnpm test && pnpm build
+pnpm --filter @udf-js/playground demo
+```
+
+Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
+
+## Bilinen sınırlar
+
+- Bilinmeyen XML/öznitelikler ve `documentproperties.xml` gibi ek arşiv
+  girdileri kaydetmede korunmaz.
+- İç içe tablolar ve çok büyük raporlarda tam aç/kaydet doğrulanmadı.
+- Gerçek UYAP sürümleriyle otomatik uyumluluk testi yok.

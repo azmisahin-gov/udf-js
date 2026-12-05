@@ -1,13 +1,55 @@
 # Playground
 
-The playground will contain small runnable examples that demonstrate the public SDK API without depending on the full web editor.
+UDF-JS paketlerini kendi projenizde nasıl kullanacağınızı gösteren çalıştırılabilir
+örnekler. Tüm içerik sentetiktir; gerçek kişi veya kurum bilgisi içermez.
 
-Planned examples:
+## Çalıştırma
 
-- create a document model;
-- validate the model;
-- render the model to HTML;
-- inspect a sanitized UDF container;
-- compare reader/writer round trips after serialization is implemented.
+Depo kökünde bağımlılıkları kurun ve paketleri derleyin:
 
-Examples must use synthetic content only.
+```bash
+corepack enable
+pnpm install
+pnpm build
+```
+
+Ardından örnekleri çalıştırın:
+
+```bash
+pnpm --filter @udf-js/playground create    # out/ornek.udf üretir
+pnpm --filter @udf-js/playground read      # okur, düz metin ve önizleme yazdırır
+pnpm --filter @udf-js/playground render    # out/ornek.html üretir
+pnpm --filter @udf-js/playground roundtrip # yaz → oku turunu doğrular
+```
+
+Hepsini sırayla çalıştırmak için:
+
+```bash
+pnpm --filter @udf-js/playground demo
+```
+
+## Dosyalar
+
+- `src/sample.mjs` — sentetik `UdfDocument` modeli.
+- `src/create.mjs` — modeli UDF 1.8 ZIP arşivine yazar.
+- `src/read.mjs` — UDF arşivini okur, düz metin ve sayfa önizlemesi üretir.
+- `src/render.mjs` — modeli HTML’e dönüştürür.
+- `src/roundtrip.mjs` — yaz/oku turunu ve model doğrulamasını kontrol eder.
+
+## Kendi projenizde kullanım
+
+Paketler yayınlanana kadar depo içinden `workspace:*` bağımlılığı ile kullanılabilir.
+Temel akış:
+
+```js
+import { addParagraph, createDocument } from "@udf-js/core";
+import { writeUdf } from "@udf-js/writer";
+import { readUdf, extractUdfPlainText } from "@udf-js/reader";
+
+const document = createDocument();
+addParagraph(document, "Merhaba");
+const bytes = await writeUdf(document);
+
+const reopened = readUdf(bytes);
+console.log(extractUdfPlainText(reopened).text);
+```
