@@ -4,6 +4,7 @@ export * from "./history.js";
 export * from "./draft.js";
 export * from "./image-size.js";
 export * from "./table.js";
+export * from "./rich-text.js";
 
 export interface PlainTextEditorState {
   text: string;

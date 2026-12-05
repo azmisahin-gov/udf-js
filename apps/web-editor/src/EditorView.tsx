@@ -10,6 +10,7 @@ import type {
   DocumentBlock,
   ImageBlock,
   ParagraphBlock,
+  ParagraphRun,
   TableBlock,
   TableCell,
   TextAlignment,
@@ -24,8 +25,11 @@ import {
   removeTableColumn,
   removeTableRow,
   resizeImageWidth,
+  runsToHtml,
+  splitRuns,
   type EditorHistory
 } from "@udf-js/editor-adapter";
+import { parseRunsFromElement } from "./rich-text-dom.js";
 
 type Selection =
   | { kind: "body"; index: number }
@@ -88,11 +92,6 @@ function paragraphStyle(block: ParagraphBlock): CSSProperties {
   if (block.spaceBefore !== undefined) style.marginTop = `${block.spaceBefore}pt`;
   if (block.spaceAfter !== undefined) style.marginBottom = `${block.spaceAfter}pt`;
   return style;
-}
-
-function setParagraphText(block: ParagraphBlock, text: string): void {
-  const marks = firstMarks(block);
-  block.runs = [{ type: "text", text, ...(marks ? { marks: { ...marks } } : {}) }];
 }
 
 function applyMarks(block: ParagraphBlock, patch: Partial<TextMarks>): void {
@@ -185,7 +184,7 @@ function EditableParagraph({
   autoFocus,
   placeholder,
   onFocus,
-  onText,
+  onRuns,
   onSplit
 }: {
   block: ParagraphBlock;
@@ -193,18 +192,21 @@ function EditableParagraph({
   autoFocus?: boolean;
   placeholder?: string;
   onFocus: () => void;
-  onText: (text: string) => void;
+  onRuns: (runs: ParagraphRun[]) => void;
   onSplit?: (offset: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const text = paragraphText(block);
+  const html = runsToHtml(block.runs);
+  // Uniform paragraphs keep their marks on the container so newly typed text
+  // inherits them; mixed paragraphs rely on per-run spans.
+  const uniformMarks = block.runs.length <= 1 ? firstMarks(block) : undefined;
 
   useEffect(() => {
     const element = ref.current;
-    if (element && document.activeElement !== element && element.innerText !== text) {
-      element.innerText = text;
-    }
-  }, [text]);
+    if (!element) return;
+    if (document.activeElement === element) return;
+    if (element.innerHTML !== html) element.innerHTML = html;
+  }, [html]);
 
   useEffect(() => {
     if (!autoFocus || !ref.current) return;
@@ -222,13 +224,19 @@ function EditableParagraph({
     <div
       ref={ref}
       className={`editable-paragraph${selected ? " is-selected" : ""}${placeholder ? " show-placeholder" : ""}`}
-      style={{ ...marksStyle(firstMarks(block)), ...paragraphStyle(block) }}
+      style={{ ...marksStyle(uniformMarks), ...paragraphStyle(block) }}
       contentEditable
       suppressContentEditableWarning
       spellCheck
       data-placeholder={placeholder ?? "Metin girin…"}
       onFocus={onFocus}
-      onInput={(event) => onText(event.currentTarget.innerText.replace(/\r?\n/gu, " "))}
+      onInput={(event) => onRuns(parseRunsFromElement(event.currentTarget))}
+      onPaste={(event) => {
+        // Plain text only: pasted HTML could inject scripts or unsupported markup.
+        event.preventDefault();
+        const text = event.clipboardData.getData("text/plain").replace(/\r?\n/gu, " ");
+        document.execCommand("insertText", false, text);
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" || event.shiftKey || !onSplit) return;
         event.preventDefault();
@@ -297,9 +305,9 @@ export default function EditorView({
   };
 
   // Typing updates the focused contentEditable directly, so it skips re-rendering.
-  const editText = (block: ParagraphBlock, text: string, key: string) => {
+  const editRuns = (block: ParagraphBlock, runs: ParagraphRun[], key: string) => {
     checkpoint(`text:${key}`);
-    setParagraphText(block, text);
+    block.runs = runs.length > 0 ? runs : [{ type: "text", text: "" }];
     onChangeRef.current?.();
   };
 
@@ -314,6 +322,8 @@ export default function EditorView({
     const previous = history.undo(model);
     if (!previous) return;
     Object.assign(model, previous);
+    // Blur so the focused paragraph re-reads the restored model.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setSelection(null);
     setAutoFocusIndex(null);
     syncHistory();
@@ -324,6 +334,7 @@ export default function EditorView({
     const next = history.redo(model);
     if (!next) return;
     Object.assign(model, next);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setSelection(null);
     setAutoFocusIndex(null);
     syncHistory();
@@ -359,6 +370,41 @@ export default function EditorView({
     commit(() => mutate(selectedParagraph));
   }
 
+  function editableElementAtSelection(): HTMLElement | null {
+    const domSelection = window.getSelection();
+    if (!domSelection || domSelection.rangeCount === 0) return null;
+    const node = domSelection.anchorNode;
+    const element = node instanceof Element ? node : node?.parentElement ?? null;
+    const editable = element?.closest(".editable-paragraph");
+    return editable instanceof HTMLElement ? editable : null;
+  }
+
+  /**
+   * Applies inline formatting to a non-collapsed selection using the browser's
+   * rich-text command, then reads the resulting DOM back into model runs. With
+   * no selection it toggles the mark for the whole paragraph.
+   */
+  function applyInlineFormat(command: "bold" | "italic" | "underline" | "strikeThrough") {
+    if (!selectedParagraph) return;
+    const domSelection = window.getSelection();
+    const editable = editableElementAtSelection();
+    if (domSelection && !domSelection.isCollapsed && editable) {
+      document.execCommand("styleWithCSS", false, "true");
+      document.execCommand(command);
+      editRuns(selectedParagraph, parseRunsFromElement(editable), selectionKey(selection) ?? "paragraph");
+      bump();
+      return;
+    }
+
+    const marks = firstMarks(selectedParagraph);
+    const patch: Partial<TextMarks> =
+      command === "bold" ? { bold: !marks?.bold } :
+      command === "italic" ? { italic: !marks?.italic } :
+      command === "underline" ? { underline: !marks?.underline } :
+      { strikethrough: !marks?.strikethrough };
+    updateSelectedParagraph((block) => applyMarks(block, patch));
+  }
+
   function insertBodyBlock(block: DocumentBlock, afterIndex?: number) {
     const index = afterIndex ?? (selection?.kind === "body" ? selection.index + 1 : model.blocks.length);
     commit(() => {
@@ -370,13 +416,19 @@ export default function EditorView({
     const block = model.blocks[index];
     if (block?.type !== "paragraph") return;
     commit(() => {
-      const text = paragraphText(block);
-      const marks = firstMarks(block);
-      setParagraphText(block, text.slice(0, offset));
+      const [left, right] = splitRuns(block.runs, offset);
+      block.runs = left.length > 0 ? left : [{ type: "text", text: "" }];
       const next: ParagraphBlock = {
         type: "paragraph",
-        alignment: block.alignment,
-        runs: [{ type: "text", text: text.slice(offset), ...(marks ? { marks: { ...marks } } : {}) }]
+        ...(block.alignment ? { alignment: block.alignment } : {}),
+        ...(block.leftIndent !== undefined ? { leftIndent: block.leftIndent } : {}),
+        ...(block.rightIndent !== undefined ? { rightIndent: block.rightIndent } : {}),
+        ...(block.firstLineIndent !== undefined ? { firstLineIndent: block.firstLineIndent } : {}),
+        ...(block.lineSpacing !== undefined ? { lineSpacing: block.lineSpacing } : {}),
+        ...(block.spaceBefore !== undefined ? { spaceBefore: block.spaceBefore } : {}),
+        ...(block.spaceAfter !== undefined ? { spaceAfter: block.spaceAfter } : {}),
+        ...(block.tabStops ? { tabStops: block.tabStops } : {}),
+        runs: right.length > 0 ? right : [{ type: "text", text: "" }]
       };
       model.blocks.splice(index + 1, 0, next);
       setSelection({ kind: "body", index: index + 1 });
@@ -717,7 +769,7 @@ export default function EditorView({
             block={block}
             selected={selection?.kind === kind && selection.index === index}
             onFocus={() => setSelection({ kind, index })}
-            onText={(text) => editText(block, text, `${kind}:${index}`)}
+            onRuns={(runs) => editRuns(block, runs, `${kind}:${index}`)}
           />
         );
       }
@@ -748,7 +800,7 @@ export default function EditorView({
               : undefined
           }
           onFocus={() => setSelection({ kind: "body", index })}
-          onText={(text) => editText(block, text, `body:${index}`)}
+          onRuns={(runs) => editRuns(block, runs, `body:${index}`)}
           onSplit={(offset) => splitBodyParagraph(index, offset)}
         />
       );
@@ -835,7 +887,7 @@ export default function EditorView({
                               block={cellBlock}
                               selected={cellSelected}
                               onFocus={() => setSelection({ kind: "cell", tableIndex: index, row: rowIndex, cell: cellIndex, blockIndex: cellBlockIndex })}
-                              onText={(text) => editText(cellBlock, text, `cell:${index}:${rowIndex}:${cellIndex}:${cellBlockIndex}`)}
+                              onRuns={(runs) => editRuns(cellBlock, runs, `cell:${index}:${rowIndex}:${cellIndex}:${cellBlockIndex}`)}
                             />
                           );
                         }
@@ -894,10 +946,10 @@ export default function EditorView({
         </div>
 
         <div className="toolbar-group">
-          <button type="button" className={`tool${selectedMarks?.bold ? " is-active" : ""}`} title="Kalın" disabled={!selectedParagraph} onClick={() => updateSelectedParagraph((block) => applyMarks(block, { bold: !firstMarks(block)?.bold }))}><strong>B</strong></button>
-          <button type="button" className={`tool${selectedMarks?.italic ? " is-active" : ""}`} title="İtalik" disabled={!selectedParagraph} onClick={() => updateSelectedParagraph((block) => applyMarks(block, { italic: !firstMarks(block)?.italic }))}><em>I</em></button>
-          <button type="button" className={`tool${selectedMarks?.underline ? " is-active" : ""}`} title="Altı çizili" disabled={!selectedParagraph} onClick={() => updateSelectedParagraph((block) => applyMarks(block, { underline: !firstMarks(block)?.underline }))}><u>U</u></button>
-          <button type="button" className={`tool${selectedMarks?.strikethrough ? " is-active" : ""}`} title="Üstü çizili" disabled={!selectedParagraph} onClick={() => updateSelectedParagraph((block) => applyMarks(block, { strikethrough: !firstMarks(block)?.strikethrough }))}><s>S</s></button>
+          <button type="button" className={`tool${selectedMarks?.bold ? " is-active" : ""}`} title="Kalın" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("bold")}><strong>B</strong></button>
+          <button type="button" className={`tool${selectedMarks?.italic ? " is-active" : ""}`} title="İtalik" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("italic")}><em>I</em></button>
+          <button type="button" className={`tool${selectedMarks?.underline ? " is-active" : ""}`} title="Altı çizili" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("underline")}><u>U</u></button>
+          <button type="button" className={`tool${selectedMarks?.strikethrough ? " is-active" : ""}`} title="Üstü çizili" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("strikeThrough")}><s>S</s></button>
         </div>
 
         <div className="toolbar-group">

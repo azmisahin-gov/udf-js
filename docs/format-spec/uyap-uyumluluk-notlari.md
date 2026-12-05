@@ -90,7 +90,6 @@ Okuyucu ayrıca base64 içindeki satır sonlarını/boşlukları, `data:image/..
   korunması.
 - İç içe tablolar ve çok büyük raporlarda tam aç/kaydet doğrulaması.
 - Gerçek UYAP Editör sürümleriyle otomatik uyumluluk testi.
-- Seçime göre kalın/italik gibi aralık bazlı biçimlendirme.
 
 ## 6. Arşiv girdilerinin korunması
 

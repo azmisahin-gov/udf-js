@@ -65,6 +65,9 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - Tam ekran düzen: üst çubuk/araç çubuğu sabit, yalnız sayfa alanı kayar.
 - **Geri al/ileri al:** araç çubuğu ve `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`.
   Yazı düzenlemeleri 800 ms penceresinde tek adımda birleşir.
+- **Zengin metin:** paragraflar run bazlı `<span>` olarak render edilir. Seçili
+  metinde kalın/italik/altı çizili/üstü çizili seçime uygulanır; seçim yoksa
+  paragrafın tamamına uygulanır. Yapıştırma düz metne indirgenir.
 - **Görsel boyutlandırma:** görsel seçilince sağ-alt tutamaçtan sürükleyerek
   veya araç çubuğu kaydırıcısıyla; en-boy oranı korunur.
 - **Tablo araçları:** satır üst/alt, sütun sol/sağ ekleme, satır/sütun silme,
@@ -98,7 +101,6 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 
 - `content.xml` içindeki bilinmeyen XML/öznitelikler kaydetmede korunmaz;
   `content.xml` dışındaki arşiv girdileri korunur.
-- Seçime göre kalın/italik henüz yoktur; biçim paragrafın tamamına uygulanır.
 - İç içe tablolar ve çok büyük raporlarda tam aç/kaydet doğrulanmadı.
 - Sayfa numarası alanları ve karmaşık stiller henüz tam eşlenmedi.
 
@@ -115,9 +117,9 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
    (`extraEntries`) ve düzenlenmemiş dosya bayt bayt geri yazılıyor. Kalan:
    düzenleme sonrasında `content.xml` içindeki bilinmeyen XML/öznitelikleri
    kaynak korumalı yazımla korumak.
-3. **Editör:** Geri al/ileri al, görseli sürükleyerek boyutlandırma, otomatik
-   taslak kaydı ve genişletilmiş tablo hücre işlemleri tamamlandı. Kalan:
-   seçime göre kalın/italik.
+3. **Editör:** Geri al/ileri al, seçime göre kalın/italik, görseli sürükleyerek
+   boyutlandırma, otomatik taslak kaydı ve genişletilmiş tablo hücre işlemleri
+   tamamlandı.
 4. **Uyumluluk:** Üretilen dosyaları UYAP Editör’de açıp doğrula; sürüm
    farklarını belgele.
 5. **Güvenlik:** Gerçek hukuki/kişisel `.udf` dosyalarını commit etme.
