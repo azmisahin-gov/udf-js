@@ -39,6 +39,15 @@ type Selection =
   | { kind: "table"; tableIndex: number }
   | null;
 
+type InlineCommand =
+  | "bold"
+  | "italic"
+  | "underline"
+  | "strikeThrough"
+  | "superscript"
+  | "subscript"
+  | "removeFormat";
+
 export type DraftStatus = "off" | "saved" | "too-large" | "error";
 
 interface EditorViewProps {
@@ -56,6 +65,7 @@ interface EditorViewProps {
 }
 
 const ZERO_WIDTH = /\u200B/gu;
+const MM_TO_PT = 72 / 25.4;
 
 function paragraphText(block: ParagraphBlock): string {
   return block.runs.map((run) => run.text).join("").replace(ZERO_WIDTH, "");
@@ -295,6 +305,7 @@ export default function EditorView({
   const history = historyRef.current;
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
+  const inlineFormatRef = useRef<(command: InlineCommand) => void>(() => {});
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
   useEffect(() => { onSaveRef.current = onSave; }, [onSave]);
 
@@ -377,6 +388,24 @@ export default function EditorView({
       } else if (key === "y") {
         event.preventDefault();
         redo();
+      } else if (key === "b") {
+        event.preventDefault();
+        inlineFormatRef.current("bold");
+      } else if (key === "i") {
+        event.preventDefault();
+        inlineFormatRef.current("italic");
+      } else if (key === "u") {
+        event.preventDefault();
+        inlineFormatRef.current("underline");
+      } else if (event.shiftKey && event.code === "Period") {
+        event.preventDefault();
+        inlineFormatRef.current("superscript");
+      } else if (event.shiftKey && event.code === "Comma") {
+        event.preventDefault();
+        inlineFormatRef.current("subscript");
+      } else if (key === "\\") {
+        event.preventDefault();
+        inlineFormatRef.current("removeFormat");
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
@@ -408,8 +437,19 @@ export default function EditorView({
    * rich-text command, then reads the resulting DOM back into model runs. With
    * no selection it toggles the mark for the whole paragraph.
    */
-  function applyInlineFormat(command: "bold" | "italic" | "underline" | "strikeThrough") {
+  function applyInlineFormat(command: InlineCommand) {
     if (!selectedParagraph) return;
+    if (command === "removeFormat") {
+      // Clear the whole paragraph: execCommand("removeFormat") does not always
+      // drop vertical-align superscript/subscript styling.
+      updateSelectedParagraph((block) => {
+        for (const run of block.runs) {
+          if (run.type === "text") delete run.marks;
+        }
+      });
+      return;
+    }
+
     const domSelection = window.getSelection();
     const editable = editableElementAtSelection();
     if (domSelection && !domSelection.isCollapsed && editable) {
@@ -425,8 +465,21 @@ export default function EditorView({
       command === "bold" ? { bold: !marks?.bold } :
       command === "italic" ? { italic: !marks?.italic } :
       command === "underline" ? { underline: !marks?.underline } :
-      { strikethrough: !marks?.strikethrough };
+      command === "strikeThrough" ? { strikethrough: !marks?.strikethrough } :
+      command === "superscript" ? { superscript: !marks?.superscript, subscript: false } :
+      { subscript: !marks?.subscript, superscript: false };
     updateSelectedParagraph((block) => applyMarks(block, patch));
+  }
+
+  useEffect(() => {
+    inlineFormatRef.current = applyInlineFormat;
+  });
+
+  function insertTextAtSelection(text: string) {
+    const editable = editableElementAtSelection();
+    if (!editable) return;
+    editable.focus();
+    document.execCommand("insertText", false, text);
   }
 
   function insertBodyBlock(block: DocumentBlock, afterIndex?: number) {
@@ -505,6 +558,17 @@ export default function EditorView({
       model.page = {
         ...model.page,
         orientation: model.page.orientation === "portrait" ? "landscape" : "portrait"
+      };
+    });
+  }
+
+  function applyMarginPreset(preset: "normal" | "narrow" | "wide") {
+    const millimetres = preset === "narrow" ? 10 : preset === "wide" ? 25 : 15;
+    const points = millimetres * MM_TO_PT;
+    commit(() => {
+      model.page = {
+        ...model.page,
+        margins: { top: points, right: points, bottom: points, left: points }
       };
     });
   }
@@ -713,6 +777,9 @@ export default function EditorView({
   }
 
   const page = model.page;
+  const marginMm = Math.round(page.margins.left / MM_TO_PT);
+  const marginPreset: "normal" | "narrow" | "wide" =
+    marginMm <= 12 ? "narrow" : marginMm >= 22 ? "wide" : "normal";
   const landscape = page.orientation === "landscape";
   const widthPt = landscape ? page.height : page.width;
   const heightPt = landscape ? page.width : page.height;
@@ -1010,6 +1077,9 @@ export default function EditorView({
           <button type="button" className={`tool${selectedMarks?.italic ? " is-active" : ""}`} title="İtalik" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("italic")}><em>I</em></button>
           <button type="button" className={`tool${selectedMarks?.underline ? " is-active" : ""}`} title="Altı çizili" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("underline")}><u>U</u></button>
           <button type="button" className={`tool${selectedMarks?.strikethrough ? " is-active" : ""}`} title="Üstü çizili" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("strikeThrough")}><s>S</s></button>
+          <button type="button" className={`tool${selectedMarks?.superscript ? " is-active" : ""}`} title="Üst simge (Ctrl+Shift+.)" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("superscript")}>x²</button>
+          <button type="button" className={`tool${selectedMarks?.subscript ? " is-active" : ""}`} title="Alt simge (Ctrl+Shift+,)" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("subscript")}>x₂</button>
+          <button type="button" className="tool" title="Biçimi temizle (Ctrl+\)" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("removeFormat")}>Tx</button>
         </div>
 
         <div className="toolbar-group">
@@ -1082,11 +1152,23 @@ export default function EditorView({
           <button type="button" className="tool tool-wide" onClick={insertTable}>Tablo ekle</button>
           <button type="button" className="tool tool-wide" onClick={addParagraph}>Paragraf</button>
           <button type="button" className="tool tool-wide" onClick={addPageBreak}>Sayfa sonu</button>
+          <button type="button" className="tool" title="Madde işareti ekle" onMouseDown={(event) => event.preventDefault()} onClick={() => insertTextAtSelection("• ")}>•</button>
+          <button type="button" className="tool" title="Numaralı madde ekle" onMouseDown={(event) => event.preventDefault()} onClick={() => insertTextAtSelection("1. ")}>1.</button>
           <button type="button" className="tool tool-wide" onClick={addHeader}>Üst bilgi</button>
           <button type="button" className="tool tool-wide" onClick={addFooter}>Alt bilgi</button>
           <button type="button" className="tool tool-wide" title="Sayfa yönünü değiştir" onClick={toggleOrientation}>
             {model.page.orientation === "portrait" ? "Dikey" : "Yatay"}
           </button>
+          <select
+            className="tool-select"
+            aria-label="Kenar boşlukları"
+            value={marginPreset}
+            onChange={(event) => applyMarginPreset(event.currentTarget.value as "normal" | "narrow" | "wide")}
+          >
+            <option value="normal">Kenar: Normal</option>
+            <option value="narrow">Kenar: Dar</option>
+            <option value="wide">Kenar: Geniş</option>
+          </select>
         </div>
 
         <div className="toolbar-group">
@@ -1116,6 +1198,7 @@ export default function EditorView({
           </select>
           <button type="button" className="tool" title="Yakınlaştır" onClick={() => { setFitMode("none"); setZoom((value) => Math.min(2, value + 0.1)); }}>+</button>
           <button type="button" className="tool" title="Uzaklaştır" onClick={() => { setFitMode("none"); setZoom((value) => Math.max(0.25, value - 0.1)); }}>−</button>
+          <button type="button" className="tool tool-wide" title="Yazdır (Ctrl+P)" onClick={() => window.print()}>Yazdır</button>
         </div>
 
         <div className="toolbar-spacer" />

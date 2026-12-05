@@ -9,6 +9,8 @@ function marksFromElement(element: HTMLElement): TextMarks {
   if (tag === "I" || tag === "EM") marks.italic = true;
   if (tag === "U") marks.underline = true;
   if (tag === "S" || tag === "STRIKE" || tag === "DEL") marks.strikethrough = true;
+  if (tag === "SUP") marks.superscript = true;
+  if (tag === "SUB") marks.subscript = true;
 
   const style = element.style;
   const weight = style.fontWeight;

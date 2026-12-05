@@ -66,7 +66,9 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   olarak gösterilir.
 - Tam ekran düzen: üst çubuk/araç çubuğu sabit, yalnız sayfa alanı kayar.
 - **Kısayollar:** `Ctrl+S` kaydeder; `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`
-  geri/ileri alır. Yazı düzenlemeleri 800 ms penceresinde tek adımda birleşir.
+  geri/ileri alır; `Ctrl+B/I/U` kalın/italik/altı çizili; `Ctrl+Shift+.` üst
+  simge; `Ctrl+Shift+,` alt simge; `Ctrl+\` biçimi temizler. Yazı düzenlemeleri
+  800 ms penceresinde tek adımda birleşir.
 - **Zengin metin:** paragraflar run bazlı `<span>` olarak render edilir. Seçili
   metinde kalın/italik/altı çizili/üstü çizili seçime uygulanır; seçim yoksa
   paragrafın tamamına uygulanır. Yapıştırma düz metne indirgenir.
@@ -77,6 +79,11 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - **Üst/alt bilgi:** araç çubuğundan paragraf eklenir ve düzenlenir; seçili
   üst/alt bilgi paragrafı **Sil** ile kaldırılır.
 - **Sayfa yönü:** **Dikey/Yatay** düğmesi `paperOrientation` değerini değiştirir.
+- **Kenar boşlukları:** Normal (15 mm), Dar (10 mm) ve Geniş (25 mm) ön ayarları.
+- **Metin araçları:** üst/alt simge, biçim temizleme, madde işareti ve numaralı
+  madde ekleme.
+- **Yazdır:** tarayıcı yazdırma görünümünde üst/araç çubukları gizlenir ve
+  sayfalar A4 olarak yazdırılır.
 - **Şablon galerisi:** **Şablonlar** düğmesi 6 kategoride 34 sentetik şablonu
   aranabilir/filtrelenebilir bir galeride açar; seçilen şablon doğrudan
   düzenlenebilir modele yüklenir.

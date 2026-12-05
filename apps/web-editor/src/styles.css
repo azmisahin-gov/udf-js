@@ -406,3 +406,17 @@ body { overflow: hidden; }
   .template-grid { grid-template-columns: 1fr; padding: 4px 14px 16px; }
   .template-header, .template-controls, .template-categories { padding-left: 14px; padding-right: 14px; }
 }
+
+/* ---------- Print ---------- */
+@media print {
+  .editor-topbar, .editor-toolbar, .editor-statusbar, .editor-toast, .draft-banner,
+  .template-overlay, .drop-overlay, .image-resize-handle, .editor-table-tools,
+  .editor-page-index { display: none !important; }
+  html, body, #root, .editor-app { height: auto !important; overflow: visible !important; background: #fff !important; }
+  .editor-app .editor-view { display: block !important; }
+  .editor-app .editor-canvas { display: block !important; overflow: visible !important; padding: 0 !important; background: #fff !important; }
+  .editor-page { margin: 0 auto !important; zoom: 1 !important; box-shadow: none !important; border: 0 !important; break-after: page; }
+  .editor-page:last-child { break-after: auto; }
+  .editable-paragraph { outline: none !important; background: none !important; }
+  .editable-paragraph:empty::before { content: none !important; }
+}
