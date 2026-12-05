@@ -63,8 +63,8 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - Açılan gerçek dosyalardaki dönüşüm uyarıları durum çubuğunda **“N uyarı”**
   olarak gösterilir.
 - Tam ekran düzen: üst çubuk/araç çubuğu sabit, yalnız sayfa alanı kayar.
-- **Geri al/ileri al:** araç çubuğu ve `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`.
-  Yazı düzenlemeleri 800 ms penceresinde tek adımda birleşir.
+- **Kısayollar:** `Ctrl+S` kaydeder; `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`
+  geri/ileri alır. Yazı düzenlemeleri 800 ms penceresinde tek adımda birleşir.
 - **Zengin metin:** paragraflar run bazlı `<span>` olarak render edilir. Seçili
   metinde kalın/italik/altı çizili/üstü çizili seçime uygulanır; seçim yoksa
   paragrafın tamamına uygulanır. Yapıştırma düz metne indirgenir.
@@ -72,6 +72,10 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   veya araç çubuğu kaydırıcısıyla; en-boy oranı korunur.
 - **Tablo araçları:** satır üst/alt, sütun sol/sağ ekleme, satır/sütun silme,
   hücreyi temizleme ve tabloyu silme.
+- **Üst/alt bilgi:** araç çubuğundan paragraf eklenir ve düzenlenir; seçili
+  üst/alt bilgi paragrafı **Sil** ile kaldırılır.
+- **Sayfa yönü:** **Dikey/Yatay** düğmesi `paperOrientation` değerini değiştirir.
+- **Durum çubuğu:** sayfa sayısı, kelime/karakter sayısı, zoom ve taslak durumu.
 - **Otomatik taslak:** model + dosya adı `localStorage`'a 900 ms gecikmeyle
   kaydedilir; yeniden açılışta “Geri yükle / Yoksay” bandı çıkar. Başarılı
   dosya kaydından sonra taslak silinir.

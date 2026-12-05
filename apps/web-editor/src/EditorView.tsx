@@ -66,6 +66,23 @@ function firstMarks(block: ParagraphBlock): TextMarks | undefined {
   return run && run.type === "text" ? run.marks : undefined;
 }
 
+function countDocumentText(blocks: DocumentBlock[]): { words: number; characters: number } {
+  const texts: string[] = [];
+  let characters = 0;
+  const visit = (block: DocumentBlock): void => {
+    if (block.type === "paragraph") {
+      const text = paragraphText(block);
+      characters += text.length;
+      texts.push(text);
+    } else if (block.type === "table") {
+      for (const row of block.rows) for (const cell of row.cells) cell.blocks.forEach(visit);
+    }
+  };
+  blocks.forEach(visit);
+  const words = texts.join(" ").trim().split(/\s+/u).filter(Boolean).length;
+  return { words, characters };
+}
+
 function marksStyle(marks: TextMarks | undefined): CSSProperties {
   if (!marks) return {};
   const decoration = [marks.underline ? "underline" : "", marks.strikethrough ? "line-through" : ""]
@@ -277,7 +294,9 @@ export default function EditorView({
   if (!historyRef.current) historyRef.current = createEditorHistory<UdfDocument>();
   const history = historyRef.current;
   const onChangeRef = useRef(onChange);
+  const onSaveRef = useRef(onSave);
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+  useEffect(() => { onSaveRef.current = onSave; }, [onSave]);
 
   const bump = () => {
     setRevision((value) => value + 1);
@@ -344,9 +363,14 @@ export default function EditorView({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "s") {
+        event.preventDefault();
+        onSaveRef.current();
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
-      const key = event.key.toLowerCase();
       if (key === "z") {
         event.preventDefault();
         if (event.shiftKey) redo(); else undo();
@@ -462,6 +486,29 @@ export default function EditorView({
     insertBodyBlock({ type: "pageBreak" });
   }
 
+  function addHeader() {
+    commit(() => {
+      model.header.push(emptyParagraph());
+      setSelection({ kind: "header", index: model.header.length - 1 });
+    });
+  }
+
+  function addFooter() {
+    commit(() => {
+      model.footer.push(emptyParagraph());
+      setSelection({ kind: "footer", index: model.footer.length - 1 });
+    });
+  }
+
+  function toggleOrientation() {
+    commit(() => {
+      model.page = {
+        ...model.page,
+        orientation: model.page.orientation === "portrait" ? "landscape" : "portrait"
+      };
+    });
+  }
+
   function insertTable() {
     const table: TableBlock = {
       type: "table",
@@ -510,6 +557,16 @@ export default function EditorView({
     if (selection?.kind === "table") {
       commit(() => {
         model.blocks.splice(selection.tableIndex, 1);
+        setSelection(null);
+      });
+      return;
+    }
+    if (selection?.kind === "header" || selection?.kind === "footer") {
+      const kind = selection.kind;
+      const index = selection.index;
+      commit(() => {
+        const list = kind === "header" ? model.header : model.footer;
+        list.splice(index, 1);
         setSelection(null);
       });
     }
@@ -682,6 +739,7 @@ export default function EditorView({
 
   const defaultStyle = model.styles.find((style) => style.name === "hvl-default") ?? model.styles.find((style) => style.name === "default");
   const pages = paginate(model.blocks);
+  const counts = countDocumentText([...model.blocks, ...model.header, ...model.footer]);
 
   const pageContentWidthPt = widthPt - page.margins.left - page.margins.right;
 
@@ -1022,12 +1080,17 @@ export default function EditorView({
           <button type="button" className="tool tool-wide" onClick={insertTable}>Tablo ekle</button>
           <button type="button" className="tool tool-wide" onClick={addParagraph}>Paragraf</button>
           <button type="button" className="tool tool-wide" onClick={addPageBreak}>Sayfa sonu</button>
+          <button type="button" className="tool tool-wide" onClick={addHeader}>Üst bilgi</button>
+          <button type="button" className="tool tool-wide" onClick={addFooter}>Alt bilgi</button>
+          <button type="button" className="tool tool-wide" title="Sayfa yönünü değiştir" onClick={toggleOrientation}>
+            {model.page.orientation === "portrait" ? "Dikey" : "Yatay"}
+          </button>
         </div>
 
         <div className="toolbar-group">
           <button type="button" className="tool" title="Yukarı taşı" disabled={selection?.kind !== "body"} onClick={() => moveBlock(-1)}>↑</button>
           <button type="button" className="tool" title="Aşağı taşı" disabled={selection?.kind !== "body"} onClick={() => moveBlock(1)}>↓</button>
-          <button type="button" className="tool tool-danger" title="Seçili bloğu sil" disabled={!selection || selection.kind === "header" || selection.kind === "footer"} onClick={deleteBlock}>Sil</button>
+          <button type="button" className="tool tool-danger" title="Seçili bloğu sil" disabled={!selection} onClick={deleteBlock}>Sil</button>
         </div>
 
         <div className="toolbar-group">
@@ -1082,6 +1145,7 @@ export default function EditorView({
       <div className="editor-statusbar">
         <span>UDF {model.formatId} · {fileName}</span>
         <span>{pages.length} sayfa</span>
+        <span>{counts.words} kelime · {counts.characters} karakter</span>
         <span>{Math.round(zoom * 100)}%</span>
         {issues.length > 0 && (
           <details className="status-warnings">
