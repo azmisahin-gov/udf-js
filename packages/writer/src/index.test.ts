@@ -110,6 +110,57 @@ describe("UDF writer", () => {
     expect(pageBreak.selfClosing).toBe(true);
   });
 
+  it("matches observed UYAP table cells and cell-image structure", () => {
+    const document = createDocument();
+    document.assets.push({
+      id: "logo",
+      mediaType: "image/png",
+      data: PNG_SIGNATURE,
+      fileName: "logo.png"
+    });
+    const empty = { blocks: [{ type: "paragraph" as const, runs: [] }] };
+    document.blocks.push({
+      type: "table",
+      columnWidths: [100, 100, 100],
+      rows: [
+        { cells: [empty, empty, empty] },
+        {
+          cells: [
+            { blocks: [{ type: "image", assetId: "logo", width: 128, height: 128 }] },
+            empty,
+            empty
+          ]
+        },
+        { cells: [empty, empty, empty] }
+      ]
+    });
+
+    const { document: xml } = readWrittenXml(serializeUdfXml(document).bytes);
+    const pool = getXmlText(getXmlChild(xml.root, "content")!);
+    expect(pool).toContain("\u00B8");
+
+    const elements = getXmlChild(xml.root, "elements")!;
+    const table = getXmlChild(elements, "table")!;
+    const cells = allElements(table, "cell");
+
+    const emptyParagraph = getXmlChildren(cells[0]!, "paragraph")[0]!;
+    expect(emptyParagraph.attributes).toMatchObject({
+      Alignment: "0",
+      LeftIndent: "3.0",
+      RightIndent: "1.0"
+    });
+    const emptyContent = getXmlChildren(emptyParagraph, "content")[0]!;
+    expect(emptyContent.attributes).toMatchObject({ length: "2", LeftIndent: "3.0", RightIndent: "1.0" });
+    expect(pool.slice(0, 2)).toBe(" \n");
+
+    const imageParagraph = getXmlChildren(cells[3]!, "paragraph")[0]!;
+    expect(getXmlChildren(imageParagraph, "space")).toHaveLength(1);
+    const image = getXmlChildren(imageParagraph, "image")[0]!;
+    expect(image.attributes).toMatchObject({ length: "1", width: "128.0", height: "128.0" });
+
+    expect(getXmlChildren(elements, "paragraph")).toHaveLength(1);
+  });
+
 
   it("writes headers, footers, paragraph spacing, richer marks and table formatting", () => {
     const document = createDocument({

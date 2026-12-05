@@ -301,7 +301,8 @@ function imageXml(
     width: formatNumber(width ?? 160, path + ".width", 1, 2000, 1),
     height: formatNumber(height ?? 100, path + ".height", 1, 2000, 1)
   };
-  const range = pool.append("\uFFFC");
+  // UYAP uses U+00B8 (cedilla) as the one-character image placeholder.
+  const range = pool.append("\u00B8");
   return '<image imageData="' + encodeBase64(asset.data) +
     '" startOffset="' + range.startOffset + '" length="1" width="' + dimensions.width +
     '" height="' + dimensions.height + '" />';
@@ -310,13 +311,16 @@ function imageXml(
 function serializeParagraph(
   block: Extract<UdfDocument["blocks"][number], { type: "paragraph" }>,
   pool: ReturnType<typeof createTextPoolBuilder>,
-  path: string
+  path: string,
+  inCell = false
 ): string {
-  const attributes = [
-    'Alignment="' + alignmentCode(block.alignment, path + ".alignment") + '"'
-  ];
-  if (block.leftIndent !== undefined) attributes.push('LeftIndent="' + formatNumber(block.leftIndent, path + ".leftIndent", -720, 720) + '"');
-  if (block.rightIndent !== undefined) attributes.push('RightIndent="' + formatNumber(block.rightIndent, path + ".rightIndent", -720, 720) + '"');
+  const alignment = alignmentCode(block.alignment, path + ".alignment");
+  const leftIndent = block.leftIndent ?? (inCell ? 3 : undefined);
+  const rightIndent = block.rightIndent ?? (inCell ? 1 : undefined);
+  const indentDecimals = inCell ? 1 : 2;
+  const attributes = ['Alignment="' + alignment + '"'];
+  if (leftIndent !== undefined) attributes.push('LeftIndent="' + formatNumber(leftIndent, path + ".leftIndent", -720, 720, indentDecimals) + '"');
+  if (rightIndent !== undefined) attributes.push('RightIndent="' + formatNumber(rightIndent, path + ".rightIndent", -720, 720, indentDecimals) + '"');
   if (block.firstLineIndent !== undefined) attributes.push('FirstLineIndent="' + formatNumber(block.firstLineIndent, path + ".firstLineIndent", -720, 720) + '"');
   if (block.lineSpacing !== undefined) attributes.push('LineSpacing="' + formatNumber(block.lineSpacing, path + ".lineSpacing", -0.9, 3) + '"');
   if (block.spaceBefore !== undefined) attributes.push('SpaceAbove="' + formatNumber(block.spaceBefore, path + ".spaceBefore", 0, 720) + '"');
@@ -332,29 +336,42 @@ function serializeParagraph(
     attributes.push('TabSet="' + encoded + '"');
   }
 
+  // UYAP repeats the paragraph alignment and cell indents on content ranges
+  // inside table cells.
+  const cellContentAttributes = inCell
+    ? ' Alignment="' + alignment + '"' +
+      (leftIndent !== undefined ? ' LeftIndent="' + formatNumber(leftIndent, path + ".leftIndent", -720, 720, indentDecimals) + '"' : '') +
+      (rightIndent !== undefined ? ' RightIndent="' + formatNumber(rightIndent, path + ".rightIndent", -720, 720, indentDecimals) + '"' : '')
+    : '';
+
   const isEmpty = block.runs.length === 0 || block.runs.every((run) => run.text.length === 0);
   let contents = "";
   if (isEmpty) {
-    // Match the blank UYAP template: the pool holds one newline and the
-    // empty paragraph references it directly.
-    const range = pool.append("\n");
-    contents = '<content startOffset="' + range.startOffset + '" length="1" />';
+    if (inCell) {
+      // UYAP table cells use a space plus newline (length 2) by default.
+      const range = pool.append(" \n");
+      contents = '<content' + cellContentAttributes + ' startOffset="' + range.startOffset + '" length="2" />';
+    } else {
+      // Top-level empty paragraphs reference a single newline.
+      const range = pool.append("\n");
+      contents = '<content startOffset="' + range.startOffset + '" length="1" />';
+    }
   } else {
     block.runs.forEach((run, runIndex) => {
       if (typeof run.text !== "string") fail("Text run content must be a string", path + ".runs[" + runIndex + "]");
       const range = pool.append(run.text);
       if (run.type === "tab") {
         if (run.text !== "\t") fail("Tab runs must contain exactly one tab character", path + ".runs[" + runIndex + "]");
-        contents += '<tab startOffset="' + range.startOffset + '" length="' + range.length + '" />';
+        contents += '<tab' + cellContentAttributes + ' startOffset="' + range.startOffset + '" length="' + range.length + '" />';
       } else {
-        contents += '<content startOffset="' + range.startOffset + '" length="' + range.length +
+        contents += '<content' + cellContentAttributes + ' startOffset="' + range.startOffset + '" length="' + range.length +
           '"' + serializeMarks(run.marks, path + ".runs[" + runIndex + "].marks") + ' />';
       }
     });
     const lastRun = block.runs.at(-1);
     if (!lastRun?.text.endsWith("\n")) pool.append("\n");
   }
-  return isEmpty
+  return isEmpty && !inCell
     ? "<paragraph>" + contents + "</paragraph>"
     : "<paragraph " + attributes.join(" ") + ">" + contents + "</paragraph>";
 }
@@ -377,21 +394,34 @@ function serializeBlock(
   pool: ReturnType<typeof createTextPoolBuilder>,
   assets: Map<string, UdfDocument["assets"][number]>,
   path: string,
-  depth: number
+  depth: number,
+  inCell = false
 ): string {
   if (depth > MAX_BLOCK_DEPTH) fail("Document block nesting exceeds the supported depth", path);
 
   switch (block.type) {
     case "paragraph":
-      return serializeParagraph(block, pool, path);
+      return serializeParagraph(block, pool, path, inCell);
     case "pageBreak":
       return "<page-break/>";
     case "image": {
       // UYAP Editor places images inside a paragraph, not as a direct child of
-      // elements/cell/header. Wrap the image and reference its terminator.
+      // elements/cell/header. Cell images are preceded by a one-character
+      // <space> node; body images are not.
+      if (inCell) {
+        const space = pool.append(" ");
+        const image = imageXml(block.assetId, block.width, block.height, assets, pool, path);
+        const terminator = pool.append("\n");
+        const attributes = ' Alignment="0" LeftIndent="3.0" RightIndent="1.0"';
+        return '<paragraph' + attributes + '>' +
+          '<space' + attributes + ' startOffset="' + space.startOffset + '" length="1" />' +
+          image +
+          '<content' + attributes + ' startOffset="' + terminator.startOffset + '" length="1" />' +
+          '</paragraph>';
+      }
       const image = imageXml(block.assetId, block.width, block.height, assets, pool, path);
       const terminator = pool.append("\n");
-      return '<paragraph Alignment="0">' + image +
+      return '<paragraph>' + image +
         '<content startOffset="' + terminator.startOffset + '" length="1" /></paragraph>';
     }
     case "table": {
@@ -408,9 +438,9 @@ function serializeBlock(
 
           const cellBlocks = cell.blocks.length > 0
             ? cell.blocks.map((nested, nestedIndex) =>
-                serializeBlock(nested, pool, assets, cellPath + ".blocks[" + nestedIndex + "]", depth + 1)
+                serializeBlock(nested, pool, assets, cellPath + ".blocks[" + nestedIndex + "]", depth + 1, true)
               ).join("")
-            : serializeParagraph({ type: "paragraph", runs: [] }, pool, cellPath + ".empty");
+            : serializeParagraph({ type: "paragraph", runs: [] }, pool, cellPath + ".empty", true);
           return "<cell" + (attributes.length ? " " + attributes.join(" ") : "") + ">" + cellBlocks + "</cell>";
         }).join("");
         const rowHeight = row.height === undefined ? "" :
@@ -473,6 +503,11 @@ export function serializeUdfXml(document: UdfDocument, options: UdfWriterOptions
       serializeBlocks(document.header, pool, assets, "header") + "</header>"
     : "";
   let body = serializeBlocks(document.blocks, pool, assets, "blocks");
+  if (document.blocks.at(-1)?.type === "table") {
+    // UYAP keeps an editable paragraph after a trailing table.
+    const range = pool.append("\n");
+    body += '<paragraph><content startOffset="' + range.startOffset + '" length="1" /></paragraph>';
+  }
   const footerXml = document.footer.length || Object.keys(document.footerAttributes).length
     ? "<footer" + serializeSectionAttributes(document.footerAttributes, "footer") + ">" +
       serializeBlocks(document.footer, pool, assets, "footer") + "</footer>"

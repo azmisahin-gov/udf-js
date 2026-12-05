@@ -1,7 +1,10 @@
 # UYAP uyumluluk notları
 
 Bu belge, UDF-JS'in UYAP Editör ile uyumluluk için doğruladığı yapıları ve
-resmî yazı düzeni kararlarını kaydeder.
+resmî yazı düzeni kararlarını kaydeder. Aşağıdaki yapılar **UYAP Editör 5.4.20**
+(Linux/Pardus paketi) ile üretilen boş, metin, tablo ve görsel dosyalarıyla
+karşılaştırılmıştır. Karşılaştırma dosyaları yalnız yerel inceleme içindir;
+gerçek belgeler repoya eklenmez.
 
 ## 1. Boş UYAP belgesi
 
@@ -45,8 +48,19 @@ boş paragraf yapısını birebir üretir.
   fazla aralık üretebilir.
 - **Görseller:** `<image imageData="...">` öğesi `<paragraph>` içinde
   bulunmalıdır; doğrudan `elements`, `cell` veya `header` altına konmamalıdır.
-- **Tablolar:** `columnSpans` tam sayı olmalı; hücrelerde paylaşılan border
-  öznitelikleri yerine tabloda `border="borderCell"` kullanılmalıdır.
+  Gövde görseli paragrafında `Alignment` özniteliği yoktur.
+- **Görsel yer tutucusu:** UYAP metin havuzunda görsel için `\uFFFC` değil,
+  **`¸` (U+00B8)** karakterini kullanır; görselin `length` değeri 1'dir.
+- **Hücre içi görsel:** Görselden önce bir `<space ... length="1" />` düğümü
+  bulunur. Paragraf, `space` ve `content` düğümleri
+  `Alignment="0" LeftIndent="3.0" RightIndent="1.0"` taşır.
+- **Boş tablo hücresi:** Metin havuzunda boşluk + satır sonu bulunur; hücre
+  `<content ... length="2" />` ile bunu referanslar. Hücre paragrafı ve içerik
+  `LeftIndent="3.0" RightIndent="1.0"` taşır.
+- **Tablolar:** `tableName="Sabit"`, `columnCount`, tam sayı `columnSpans` ve
+  `border="borderCell"` kullanılır; hücrelerde ek border özniteliği yoktur.
+- **Tablo sonrası:** Belgenin sonunda tablo varsa UYAP bir düzenlenebilir
+  paragraf ekler.
 
 ## 3. Resmî yazı düzeni
 
