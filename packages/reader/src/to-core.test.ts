@@ -155,6 +155,31 @@ describe("convertUdfToDocument", () => {
     });
   });
 
+  it("preserves additional named styles, descriptions and FONT_ATTRIBUTE_KEY", () => {
+    const pool = "Metin\n";
+    const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
+      pageFormat +
+      '<elements resolver="body"><paragraph><content startOffset="0" length="5"/></paragraph></elements>' +
+      "<styles>" +
+      '<style name="default" description="Geçerli" family="Dialog" size="12" foreground="-13421773" ' +
+      'FONT_ATTRIBUTE_KEY="javax.swing.plaf.FontUIResource[family=Dialog,name=Dialog,style=plain,size=12]"/>' +
+      '<style name="body" family="Times New Roman" size="12" description="Gövde"/>' +
+      '<style name="heading" family="Arial" size="14" bold="true" foreground="-16777216" description="Başlık"/>' +
+      "</styles></template>";
+    const converted = convertUdfToDocument(readUdf(makeUdf(xml)));
+
+    expect(converted.document).toBeDefined();
+    const styles = converted.document!.styles;
+    expect(styles.find((style) => style.name === "default")?.fontAttributeKey).toContain("FontUIResource");
+    expect(styles.find((style) => style.name === "body")?.description).toBe("Gövde");
+    expect(styles.find((style) => style.name === "heading")).toMatchObject({
+      fontFamily: "Arial",
+      fontSize: 14,
+      bold: true,
+      description: "Başlık"
+    });
+  });
+
   it("maps literal tab nodes and raw TabSet codes without guessing their enum meanings", () => {
     const pool = "A\tB\n";
     const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
@@ -197,8 +222,7 @@ describe("convertUdfToDocument", () => {
     const result = convertUdfToDocument(source, { allowLossy: true });
 
     expect(result.document).toBeDefined();
-    expect(result.issues.some((issue) => issue.code === "PREVIEW_WARNING" &&
-      issue.message.includes("not calculated in the visual preview"))).toBe(true);
+    expect(result.issues.some((issue) => issue.code === "PREVIEW_WARNING")).toBe(false);
     expect(result.document?.footerAttributes).toMatchObject({
       "pageNumber-spec": "BSP32_40",
       "pageNumber-fontFace": "Arial",

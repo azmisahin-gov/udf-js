@@ -393,6 +393,35 @@ describe("UDF writer", () => {
     });
   });
 
+  it("writes style descriptions and FONT_ATTRIBUTE_KEY", () => {
+    const document = createDocument();
+    document.styles.push({
+      name: "default",
+      fontFamily: "Dialog",
+      fontSize: 12,
+      color: "#333333",
+      description: "Geçerli",
+      fontAttributeKey: "javax.swing.plaf.FontUIResource[family=Dialog,name=Dialog,style=plain,size=12]"
+    });
+    document.styles.push({
+      name: "hvl-default",
+      fontFamily: "Times New Roman",
+      fontSize: 12,
+      description: "Gövde"
+    });
+
+    const { document: xml } = readWrittenXml(serializeUdfXml(document).bytes);
+    const styles = allElements(xml.root, "style");
+    const defaultStyle = styles.find((style) => style.attributes.name === "default")!;
+    const bodyStyle = styles.find((style) => style.attributes.name === "hvl-default")!;
+
+    expect(defaultStyle.attributes).toMatchObject({
+      description: "Geçerli",
+      FONT_ATTRIBUTE_KEY: "javax.swing.plaf.FontUIResource[family=Dialog,name=Dialog,style=plain,size=12]"
+    });
+    expect(bodyStyle.attributes.description).toBe("Gövde");
+  });
+
   it("copies extra archive entries verbatim but never overrides content.xml", () => {
     const document = createDocument();
     addParagraph(document, "Arşiv");

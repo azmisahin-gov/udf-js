@@ -11,6 +11,7 @@ import { getXmlChild, getXmlChildren, type XmlElement, type XmlNode } from "@udf
 import type { UdfReadResult } from "./index.js";
 import {
   extractUdfPagePreview,
+  udfColorToCss,
   type UdfPreviewBlock,
   type UdfPreviewImage,
   type UdfPreviewInline,
@@ -401,6 +402,7 @@ const ALLOWED_CHILDREN: Record<string, ReadonlySet<string>> = {
   table: new Set(["row"]),
   row: new Set(["cell"]),
   cell: new Set(["paragraph", "table", "image", "page-break"]),
+  "page-break": new Set(["paragraph"]),
   styles: new Set(["style"])
 };
 
@@ -423,7 +425,8 @@ const MODELED_ATTRIBUTES: Record<string, ReadonlySet<string>> = {
     "Bulleted", "Numbered", "BulletType", "NumberType", "ListLevel", "ListId", "name", "description"
   ]),
   content: new Set([
-    "startOffset", "length", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "family", "size", "foreground", "background"
+    "startOffset", "length", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "family", "size", "foreground", "background",
+    "Alignment", "LeftIndent", "RightIndent", "name", "description", "FONT_ATTRIBUTE_KEY"
   ]),
   space: new Set(["startOffset", "length"]),
   tab: new Set(["startOffset", "length"]),
@@ -432,7 +435,10 @@ const MODELED_ATTRIBUTES: Record<string, ReadonlySet<string>> = {
   row: new Set(["rowName", "rowType", "height"]),
   cell: new Set(["colspan", "rowspan", "align", "fillColor", "border", "borderWidth", "borderColor", "borderSpec", "borderStyle"]),
   styles: new Set(),
-  style: new Set(["name", "family", "size", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "foreground", "background"])
+  style: new Set([
+    "name", "family", "size", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "foreground", "background",
+    "description", "FONT_ATTRIBUTE_KEY"
+  ])
 };
 
 function addIssue(
@@ -466,8 +472,7 @@ function auditElement(
 
   const modeled = MODELED_ATTRIBUTES[element.name] ?? new Set<string>();
   for (const attribute of Object.keys(element.attributes)) {
-    let supported = modeled.has(attribute);
-    if (element.name === "style" && element.attributes.name !== resolver) supported = false;
+    const supported = modeled.has(attribute);
     if (!supported) {
       addIssue(issues, seen, {
         code: "XML_ATTRIBUTE_NOT_MAPPED",
@@ -529,6 +534,29 @@ function auditPageGeometry(
   }
 }
 
+function mapSourceStyle(element: XmlElement): StyleDefinition | undefined {
+  const attributes = element.attributes;
+  const name = attributes.name?.trim();
+  if (!name) return undefined;
+
+  const style: StyleDefinition = { name };
+  if (attributes.family) style.fontFamily = attributes.family;
+  if (attributes.size !== undefined) {
+    const size = Number(attributes.size);
+    if (Number.isFinite(size) && size > 0) style.fontSize = size;
+  }
+  for (const flag of ["bold", "italic", "underline", "strikethrough", "subscript", "superscript"] as const) {
+    if (attributes[flag] !== undefined) style[flag] = /^(true|1)$/iu.test(attributes[flag]);
+  }
+  const color = udfColorToCss(attributes.foreground);
+  if (color) style.color = color;
+  const background = udfColorToCss(attributes.background);
+  if (background) style.background = background;
+  if (attributes.description) style.description = attributes.description;
+  if (attributes.FONT_ATTRIBUTE_KEY) style.fontAttributeKey = attributes.FONT_ATTRIBUTE_KEY;
+  return style;
+}
+
 function collectStyles(
   source: UdfReadResult,
   marks: UdfPreviewMarks,
@@ -539,20 +567,11 @@ function collectStyles(
   const elementsElement = getXmlChild(source.xml.root, "elements");
   const resolver = elementsElement?.attributes.resolver;
   const sourceStyles = stylesElement ? getXmlChildren(stylesElement, "style") : [];
-  const selectedStyle = resolver
-    ? sourceStyles.find((style) => style.attributes.name === resolver)
-    : undefined;
+  const styles = sourceStyles
+    .map(mapSourceStyle)
+    .filter((style): style is StyleDefinition => style !== undefined);
 
-  if (sourceStyles.some((style) => style.attributes.name !== resolver)) {
-    addIssue(issues, seen, {
-      code: "ADDITIONAL_STYLES_NOT_SUPPORTED",
-      severity: "warning",
-      path: "/template/styles",
-      message: "Etkin olmayan adlandırılmış stiller çekirdek modele aktarılmıyor."
-    });
-  }
-
-  if (!selectedStyle && sourceStyles.length > 0) {
+  if (styles.length > 0 && !resolver) {
     addIssue(issues, seen, {
       code: "STYLE_RESOLVER_UNRESOLVED",
       severity: "warning",
@@ -561,20 +580,22 @@ function collectStyles(
     });
   }
 
-  const style: StyleDefinition = { name: "default" };
-  if (marks.fontFamily !== undefined) style.fontFamily = marks.fontFamily;
-  if (marks.fontSizePt !== undefined) style.fontSize = marks.fontSizePt;
-  if (marks.bold !== undefined) style.bold = marks.bold;
-  if (marks.italic !== undefined) style.italic = marks.italic;
-  if (marks.underline !== undefined) style.underline = marks.underline;
-  if (marks.strikethrough !== undefined) style.strikethrough = marks.strikethrough;
-  if (marks.subscript !== undefined) style.subscript = marks.subscript;
-  if (marks.superscript !== undefined) style.superscript = marks.superscript;
-  if (marks.foreground !== undefined) style.color = marks.foreground;
-  if (marks.background !== undefined) style.background = marks.background;
+  if (styles.length === 0) {
+    const style: StyleDefinition = { name: "default" };
+    if (marks.fontFamily !== undefined) style.fontFamily = marks.fontFamily;
+    if (marks.fontSizePt !== undefined) style.fontSize = marks.fontSizePt;
+    if (marks.bold !== undefined) style.bold = marks.bold;
+    if (marks.italic !== undefined) style.italic = marks.italic;
+    if (marks.underline !== undefined) style.underline = marks.underline;
+    if (marks.strikethrough !== undefined) style.strikethrough = marks.strikethrough;
+    if (marks.subscript !== undefined) style.subscript = marks.subscript;
+    if (marks.superscript !== undefined) style.superscript = marks.superscript;
+    if (marks.foreground !== undefined) style.color = marks.foreground;
+    if (marks.background !== undefined) style.background = marks.background;
+    if (Object.keys(style).length > 1) styles.push(style);
+  }
 
-  const hasProperties = Object.keys(style).length > 1;
-  return hasProperties ? [style] : [];
+  return styles;
 }
 
 /**

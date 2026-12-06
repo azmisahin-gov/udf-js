@@ -267,6 +267,14 @@ function serializeStyles(document: UdfDocument, resolver: string): string {
     if (style.superscript !== undefined) attributes += ' superscript="' + String(style.superscript) + '"';
     if (style.color !== undefined) attributes += ' foreground="' + colorToArgb(style.color, "styles." + style.name + ".color") + '"';
     if (style.background !== undefined) attributes += ' background="' + colorToArgb(style.background, "styles." + style.name + ".background") + '"';
+    if (style.description !== undefined) {
+      assertXmlCharacters(style.description, "styles." + style.name + ".description");
+      attributes += ' description="' + escapeXmlAttribute(style.description) + '"';
+    }
+    if (style.fontAttributeKey !== undefined) {
+      assertXmlCharacters(style.fontAttributeKey, "styles." + style.name + ".fontAttributeKey");
+      attributes += ' FONT_ATTRIBUTE_KEY="' + escapeXmlAttribute(style.fontAttributeKey) + '"';
+    }
     return "<style" + attributes + " />";
   });
   return "<styles>" + styles.join("") + "</styles>";

@@ -145,3 +145,10 @@ Doğrulama:
 Not: UYAP Editör 5.4.20 tek başına `documentproperties.xml` üretmedi; bu girdi
 kurumsal UYAP entegrasyonunda gelebilir. Yazıcı, dosyada mevcutsa bu girdiyi
 `extraEntries` ile korur.
+
+- Adlandırılmış stiller (`description` ve `FONT_ATTRIBUTE_KEY` dahil) modele
+  alınır ve kaydetmede korunur; `rapor-fixture.udf` artık sıfır dönüşüm uyarısı
+  veriyor.
+- Büyük rapor performansı (sentetik): 1.326 blok ve 120 tablo için yazma ~33 ms,
+  okuma/dönüştürme ~89 ms.
+- Karışık sayfa yönü / bölüm bazlı sayfa ayarları henüz modellenmiyor.

@@ -145,6 +145,10 @@ export interface StyleDefinition {
   superscript?: boolean;
   color?: string;
   background?: string;
+  /** UYAP style description, for example "Gövde". */
+  description?: string;
+  /** UYAP/Swing FONT_ATTRIBUTE_KEY retained verbatim. */
+  fontAttributeKey?: string;
 }
 
 export interface DocumentAsset {

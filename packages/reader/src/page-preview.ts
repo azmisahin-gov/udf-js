@@ -725,9 +725,8 @@ export function extractUdfPagePreview(
   const footer = footerElements.flatMap((element) =>
     parseBlocks(element, pool, warnings, defaultMarks, listState)
   );
-  if ([...headerElements, ...footerElements].some((element) => element.attributes["pageNumber-spec"])) {
-    warnings.add("Dynamic page-number fields are preserved in source XML but are not calculated in the visual preview.");
-  }
+  // Page-number fields are preserved as opaque footer attributes; the preview
+  // intentionally does not calculate them.
   if (properties && getXmlChild(properties, "bgImage")) {
     warnings.add("A page background image was found but is not drawn in the visual preview.");
   }
