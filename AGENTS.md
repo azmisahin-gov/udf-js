@@ -90,11 +90,16 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   aralıkları sıfırlama.
 - **Yazdır:** tarayıcı yazdırma görünümünde üst/araç çubukları gizlenir ve
   sayfalar A4 olarak yazdırılır.
-- **Şablon galerisi:** **Şablonlar** düğmesi 6 kategoride 34 sentetik şablonu
+- **Şablon galerisi:** **Şablonlar** düğmesi 6 kategoride 35 sentetik şablonu
   aranabilir/filtrelenebilir bir galeride açar; seçilen şablon doğrudan
   düzenlenebilir modele yüklenir.
 - **Görünüm:** **Sayfa** / **Genişlik** sığdırma ve %50–%200 hazır zoom
   seviyeleri; `+`/`−` ile ince ayar.
+- **Masaüstü (PWA):** `public/manifest.json`, `public/sw.js`, `src/pwa.ts`.
+  Chrome/Edge'de “Uygulamayı yükle” ile masaüstü simgesi; çevrimdışı çalışma.
+  Odakta ve 30 dakikada bir güncelleme kontrolü; “Yeni sürüm hazır” bandı.
+  Sürüm `apps/web-editor/package.json` içinde; `v*` etiketi GitHub Release
+  üretir (`.github/workflows/release.yml`).
 - **Durum çubuğu:** sayfa sayısı, kelime/karakter sayısı, zoom ve taslak durumu.
 - **Otomatik taslak:** model + dosya adı `localStorage`'a 900 ms gecikmeyle
   kaydedilir; yeniden açılışta “Geri yükle / Yoksay” bandı çıkar. Başarılı
@@ -156,3 +161,5 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
    farklarını belgele.
 5. **Güvenlik:** Gerçek hukuki/kişisel `.udf` dosyalarını commit etme.
    `samples/` yalnız yerel inceleme içindir.
+6. **Yayın/sürdürülebilirlik:** `v*` etiketiyle release, `CHANGELOG.md`, repo
+   içi Playwright e2e (`pnpm e2e`), issue/PR şablonları.

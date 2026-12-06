@@ -2,7 +2,30 @@
 
 A TypeScript toolkit for inspecting, reading, and experimentally creating UDF documents, with a browser-based local file inspector. The project is evidence-driven: structures not confirmed against representative UYAP Editor output are preserved as source data rather than guessed.
 
-> **Status: experimental reader and writer.** The repository contains a source-preserving UDF ZIP/XML reader, a browser inspector, and an initial writer for creating new normalized A4 UDF documents. The Writer does not yet edit existing UDF files losslessly or guarantee UYAP Editor compatibility. Do not use it as a replacement for UYAP Editor.
+> **Status: active development; UYAP Editor 5.4.20 validation in progress.** The repository contains a source-preserving UDF reader, a normalized model, an A4 UDF writer, and a browser editor with templates. Lists, page numbers, page breaks, nested tables, named styles and images are validated against UYAP Editor 5.4.20. Unknown XML elements inside `content.xml` are still not preserved after edits. Verify generated documents in UYAP Editor before formal or legal use; do not use this project as the sole replacement for UYAP Editor.
+
+## Live editor and desktop install
+
+- **Editor:** https://azmisahin-gov.github.io/udf-js/editor/
+- **Site:** https://azmisahin-gov.github.io/udf-js/
+
+**Install as a desktop app (PWA):** open the editor in Chrome or Edge, then use the install
+icon in the address bar (or menu → “Install UDF-JS”). The app gets a desktop icon, works
+offline, and checks for updates. On iOS/Android use “Add to Home Screen”.
+
+**Updates:** every push to `main` deploys the new build. Installed apps check for a new
+version on focus and every 30 minutes; when one is ready the editor shows
+“Yeni bir sürüm hazır — Yenile”. Drafts are autosaved before reload.
+
+## Editor at a glance
+
+- **35 synthetic templates** in 6 categories (official correspondence, petitions,
+  business, internal reports, personal/career, English), including a page-numbered
+  **Bilirkişi Raporu**.
+- Rich text, real UYAP lists, tables (nested tables in the model), images,
+  headers/footers, page numbers, page breaks, paragraph spacing, find & replace,
+  undo/redo, autosave drafts and print.
+- Zoom presets (50–200%) with fit-page and fit-width modes.
 
 ## Current capabilities
 
@@ -93,7 +116,14 @@ const udfBytes = await writeUdf(draft);
 
 The supplied ten-file corpus demonstrates UDF 1.8 templates, shared text pools, offsets, paragraphs, tables, nested tables, images, headers/footers, page breaks, styles, and optional metadata. It does not establish every offset unit, enum meaning, measurement unit, or editor-version variant. The Reader therefore exposes a generic XML tree and original source alongside a guarded adapter for a limited normalized subset. Unsupported structures are reported; the adapter does not claim lossless conversion.
 
-The Writer can create new UDF 1.8 archives from the normalized core model, but it is not yet a source-preserving edit operation for uploaded files. It rejects unknown XML extensions by default, supports A4 only, and does not model headers/footers, page-number fields, tab stops, or every table/text property. Semantic read/edit/write round-trip compatibility and official UYAP Editor interoperability remain unverified. The page preview is approximate; exact pagination and full UYAP Editor equivalence remain unverified.
+The Writer creates new UDF 1.8 archives from the normalized core model. It preserves modeled headers/footers (including opaque `pageNumber-*` fields), real lists, named styles (`description`, `FONT_ATTRIBUTE_KEY`), page breaks, nested tables and images. Files with no edits are written back byte-for-byte, and archive entries other than `content.xml` are preserved. It still supports A4 only, rejects unknown XML extensions by default, and does not preserve unknown XML elements after edits; mixed page orientation / section-level page settings are not modeled. The page preview is approximate; exact pagination and full UYAP Editor equivalence remain unverified.
+
+## Releases and updates
+
+- `main` → GitHub Pages (editor + site) on every push.
+- Tags `v*` → GitHub Release with a downloadable `udf-js-editor-v*.zip` bundle (built from `apps/web-editor/dist`).
+- Installed PWA users get an in-app update prompt; drafts are saved before reload.
+- When tagging, bump `apps/web-editor/package.json` and update [`CHANGELOG.md`](CHANGELOG.md).
 
 Never commit confidential, personal, or unredacted legal documents. Public fixtures must be synthetic or fully sanitized.
 
@@ -109,6 +139,7 @@ Never commit confidential, personal, or unredacted legal documents. Public fixtu
 - [Supplied sample inventory](docs/format-spec/sample-inventory.md)
 - [Official form examples versus correspondence rules](docs/format-spec/official-template-sources.md)
 - [Development roadmap](docs/development-roadmap.md)
+- [Changelog](CHANGELOG.md)
 - [Runnable SDK examples](apps/playground/README.md)
 
 ## License

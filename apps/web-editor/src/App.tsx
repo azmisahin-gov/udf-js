@@ -12,6 +12,7 @@ import { convertUdfToDocument, readUdf } from "@udf-js/reader";
 import type { DocumentTemplate } from "@udf-js/templates";
 import EditorView, { type DraftStatus } from "./EditorView.js";
 import TemplateGallery from "./TemplateGallery.js";
+import { isInstallAvailable, promptInstall } from "./pwa.js";
 import { buildSampleDocument } from "./sample.js";
 
 const AUTOSAVE_DELAY_MS = 900;
@@ -51,6 +52,8 @@ export default function App() {
   const [draftAvailable, setDraftAvailable] = useState<EditorDraft | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   const [draftStatus, setDraftStatus] = useState<DraftStatus>("off");
+  const [updateReady, setUpdateReady] = useState(false);
+  const [installAvailable, setInstallAvailable] = useState(() => isInstallAvailable());
 
   const modelRef = useRef(model);
   const fileNameRef = useRef(fileName);
@@ -108,6 +111,20 @@ export default function App() {
     const stored = parseDraft(window.localStorage.getItem(DRAFT_STORAGE_KEY));
     if (stored) setDraftAvailable(stored);
     else setDraftReady(true);
+  }, []);
+
+  useEffect(() => {
+    const onUpdate = () => setUpdateReady(true);
+    const onInstallReady = () => setInstallAvailable(true);
+    const onInstallConsumed = () => setInstallAvailable(false);
+    window.addEventListener("udf:update-ready", onUpdate);
+    window.addEventListener("udf:install-ready", onInstallReady);
+    window.addEventListener("udf:install-consumed", onInstallConsumed);
+    return () => {
+      window.removeEventListener("udf:update-ready", onUpdate);
+      window.removeEventListener("udf:install-ready", onInstallReady);
+      window.removeEventListener("udf:install-consumed", onInstallConsumed);
+    };
   }, []);
 
   useEffect(() => {
@@ -271,6 +288,7 @@ export default function App() {
         <div className="editor-brand">
           <span className="brand-mark">U</span>
           <span>UDF-JS</span>
+          <span className="brand-version">v{__APP_VERSION__}</span>
         </div>
         <input
           className="file-name"
@@ -285,6 +303,9 @@ export default function App() {
           spellCheck={false}
         />
         <div className="topbar-actions">
+          {installAvailable && (
+            <button type="button" className="button" onClick={promptInstall}>Uygulamayı yükle</button>
+          )}
           <button type="button" className="button" onClick={openSample} disabled={loading}>Örnek</button>
           <button type="button" className="button" onClick={openTemplateGallery} disabled={loading}>Şablonlar</button>
           <label className="button">
@@ -306,6 +327,14 @@ export default function App() {
           </span>
           <button type="button" className="primary" onClick={restoreDraft}>Geri yükle</button>
           <button type="button" onClick={dismissDraft}>Yoksay</button>
+        </div>
+      )}
+
+      {updateReady && (
+        <div className="update-banner" role="status">
+          <span>Yeni bir sürüm hazır. Yenilemek için tıklayın; çalışmanız taslak olarak korunur.</span>
+          <button type="button" className="primary" onClick={() => { persistDraft(); window.location.reload(); }}>Yenile</button>
+          <button type="button" onClick={() => setUpdateReady(false)}>Sonra</button>
         </div>
       )}
 
