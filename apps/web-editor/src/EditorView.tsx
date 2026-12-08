@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
@@ -31,6 +32,7 @@ import {
   type EditorHistory
 } from "@udf-js/editor-adapter";
 import { parseRunsFromElement } from "./rich-text-dom.js";
+import { paginateBlocks, pageContentHeight } from "./pagination.js";
 
 type Selection =
   | { kind: "body"; index: number }
@@ -125,7 +127,7 @@ function paragraphStyle(block: ParagraphBlock): CSSProperties {
   if (block.leftIndent !== undefined) style.marginLeft = `${block.leftIndent}pt`;
   if (block.rightIndent !== undefined) style.marginRight = `${block.rightIndent}pt`;
   if (block.firstLineIndent !== undefined) style.textIndent = `${block.firstLineIndent}pt`;
-  if (block.lineSpacing !== undefined) style.lineHeight = 1 + block.lineSpacing;
+  if (block.lineSpacing !== undefined) style.lineHeight = block.lineSpacing;
   if (block.spaceBefore !== undefined) style.marginTop = `${block.spaceBefore}pt`;
   if (block.spaceAfter !== undefined) style.marginBottom = `${block.spaceAfter}pt`;
   return style;
@@ -185,15 +187,6 @@ function fileToDataUrl(file: File): Promise<string> {
 function imageDataUrl(model: UdfDocument, assetId: string): string | undefined {
   const asset = model.assets.find((candidate) => candidate.id === assetId);
   return asset ? bytesToDataUrl(asset.mediaType, asset.data) : undefined;
-}
-
-function paginate(blocks: DocumentBlock[]): Array<Array<{ block: DocumentBlock; index: number }>> {
-  const pages: Array<Array<{ block: DocumentBlock; index: number }>> = [[]];
-  blocks.forEach((block, index) => {
-    if (block.type === "pageBreak") pages.push([]);
-    else pages[pages.length - 1]!.push({ block, index });
-  });
-  return pages;
 }
 
 function emptyParagraph(): ParagraphBlock {
@@ -311,7 +304,7 @@ export default function EditorView({
   onChange,
   draftStatus = "off"
 }: EditorViewProps) {
-  const [, setRevision] = useState(0);
+  const [revision, setRevision] = useState(0);
   const [selection, setSelection] = useState<Selection>(null);
   const [autoFocusIndex, setAutoFocusIndex] = useState<number | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -324,6 +317,8 @@ export default function EditorView({
   const [findResult, setFindResult] = useState<number | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const pageRefs = useRef<Array<HTMLElement | null>>([]);
+  const [currentPage, setCurrentPage] = useState(1);
   const historyRef = useRef<EditorHistory<UdfDocument> | null>(null);
   if (!historyRef.current) historyRef.current = createEditorHistory<UdfDocument>();
   const history = historyRef.current;
@@ -914,7 +909,17 @@ export default function EditorView({
   }, [fitMode, widthMm]);
 
   const defaultStyle = model.styles.find((style) => style.name === "hvl-default") ?? model.styles.find((style) => style.name === "default");
-  const pages = paginate(model.blocks);
+  const defaultFamily = defaultStyle?.fontFamily ?? "Times New Roman";
+  const defaultSize = defaultStyle?.fontSize ?? 11;
+  const pageContentWidthPt = widthPt - page.margins.left - page.margins.right;
+  const contentHeight = pageContentHeight(model, pageContentWidthPt, heightPt, defaultFamily, defaultSize);
+  const pages = useMemo(
+    () => paginateBlocks(model.blocks, contentHeight, pageContentWidthPt, model, defaultFamily, defaultSize),
+    [model, revision, contentHeight, pageContentWidthPt, defaultFamily, defaultSize]
+  );
+  useEffect(() => {
+    setCurrentPage((value) => Math.min(Math.max(1, value), pages.length));
+  }, [pages.length]);
   const counts = countDocumentText([...model.blocks, ...model.header, ...model.footer]);
   const listMarkers = new Map<number, string>();
   {
@@ -931,8 +936,6 @@ export default function EditorView({
       }
     });
   }
-
-  const pageContentWidthPt = widthPt - page.margins.left - page.margins.right;
 
   function tableCellContentWidth(table: TableBlock, cellIndex: number): number {
     const total = table.columnWidths?.reduce((sum, value) => sum + value, 0) ?? 0;
@@ -1469,11 +1472,30 @@ export default function EditorView({
         </div>
       )}
 
-      <div className="editor-canvas" ref={canvasRef}>
+      <div
+        className="editor-canvas"
+        ref={canvasRef}
+        onScroll={() => {
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          let closest = 0;
+          let distance = Number.POSITIVE_INFINITY;
+          pageRefs.current.forEach((element, index) => {
+            if (!element) return;
+            const next = Math.abs(element.offsetTop - canvas.scrollTop);
+            if (next < distance) {
+              distance = next;
+              closest = index;
+            }
+          });
+          setCurrentPage(closest + 1);
+        }}
+      >
         {pages.map((pageBlocks, pageIndex) => (
           <article
             className="editor-page"
             key={`page-${pageIndex}`}
+            ref={(element) => { pageRefs.current[pageIndex] = element; }}
             style={{
               width: `${widthMm}mm`,
               minHeight: `${heightMm}mm`,
@@ -1520,7 +1542,25 @@ export default function EditorView({
       </div>
       <div className="editor-statusbar">
         <span>UDF {model.formatId} · {fileName}</span>
-        <span>{pages.length} sayfa</span>
+        <span className="page-nav" aria-label="Sayfa gezinme">
+          <button
+            type="button"
+            title="Önceki sayfa"
+            disabled={currentPage <= 1}
+            onClick={() => pageRefs.current[Math.max(0, currentPage - 2)]?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            ‹
+          </button>
+          <span>{Math.min(currentPage, pages.length)} / {pages.length}</span>
+          <button
+            type="button"
+            title="Sonraki sayfa"
+            disabled={currentPage >= pages.length}
+            onClick={() => pageRefs.current[Math.min(pages.length - 1, currentPage)]?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            ›
+          </button>
+        </span>
         <span>{counts.words} kelime · {counts.characters} karakter</span>
         <span>{Math.round(zoom * 100)}%</span>
         {issues.length > 0 && (

@@ -1,0 +1,304 @@
+import type {
+  DocumentBlock,
+  ImageBlock,
+  ParagraphBlock,
+  TableBlock,
+  TextMarks,
+  UdfDocument
+} from "@udf-js/core";
+
+const DEFAULT_FONT_FAMILY = "Times New Roman";
+const DEFAULT_FONT_SIZE = 11;
+const DEFAULT_LINE_SPACING = 1.38;
+const LIST_INDENT = 18;
+const LIST_MARKER_GAP = 6;
+const CELL_PAD_X = 5;
+const CELL_PAD_Y = 4;
+const TABLE_GAP = 6;
+const DEFAULT_TAB = 36;
+const PT_PER_PX = 0.75;
+
+interface TextStyle {
+  size: number;
+  lineSize: number;
+  bold: boolean;
+  italic: boolean;
+  family: string;
+}
+
+interface Token {
+  text: string;
+  width: number;
+  style: TextStyle;
+  space: boolean;
+}
+
+let measurementContext: CanvasRenderingContext2D | null | undefined;
+
+function context(): CanvasRenderingContext2D | null {
+  if (measurementContext !== undefined) return measurementContext;
+  measurementContext = typeof document === "undefined"
+    ? null
+    : document.createElement("canvas").getContext("2d");
+  return measurementContext;
+}
+
+function measure(text: string, style: TextStyle): number {
+  const ctx = context();
+  if (!ctx) return text.length * style.size * 0.55;
+  ctx.font = `${style.italic ? "italic " : ""}${style.bold ? "bold " : ""}${style.size}px ${JSON.stringify(style.family)}`;
+  return ctx.measureText(text).width;
+}
+
+function styleOf(marks: TextMarks | undefined, family: string, size: number): TextStyle {
+  const lineSize = marks?.fontSize && marks.fontSize > 0 ? marks.fontSize : size;
+  const superscript = marks?.superscript === true;
+  const subscript = marks?.subscript === true && !superscript;
+  return {
+    size: superscript || subscript ? lineSize * 0.65 : lineSize,
+    lineSize,
+    bold: marks?.bold === true,
+    italic: marks?.italic === true,
+    family: marks?.fontFamily ?? family
+  };
+}
+
+function paragraphHeight(block: ParagraphBlock, width: number, family: string, size: number): number {
+  const tokens: Token[] = [];
+  for (const run of block.runs ?? []) {
+    if (run.type === "tab") {
+      tokens.push({ text: "\t", width: DEFAULT_TAB, style: styleOf(undefined, family, size), space: true });
+      continue;
+    }
+    const style = styleOf(run.marks, family, size);
+    for (const part of (run.text ?? "").split(/(\s+)/)) {
+      if (!part) continue;
+      tokens.push({ text: part, width: measure(part, style), style, space: /^\s+$/u.test(part) });
+    }
+  }
+
+  const list = block.bulleted === true || block.numbered === true;
+  const level = block.listLevel ?? 0;
+  const baseIndent = (block.leftIndent ?? 0) + (list ? Math.max(0, level - 1) * LIST_INDENT : 0);
+  let markerWidth = 0;
+  if (list) {
+    const firstText = block.runs?.find((run) => run.type === "text");
+    const markerStyle = styleOf(firstText?.marks, family, size);
+    markerWidth = measure(block.bulleted ? "•" : "1.", markerStyle) + LIST_MARKER_GAP;
+  }
+
+  const textWidth = Math.max(1, width - baseIndent - markerWidth - (block.rightIndent ?? 0));
+  const firstWidth = Math.max(1, textWidth - (block.firstLineIndent ?? 0));
+  const lineSpacing = block.lineSpacing ?? DEFAULT_LINE_SPACING;
+
+  let lines = 0;
+  let lineWidth = 0;
+  let lineSize = 0;
+  let maxSize = 0;
+  let available = firstWidth;
+  let hasContent = false;
+
+  const flush = (): void => {
+    maxSize = Math.max(maxSize, lineSize);
+    lineSize = 0;
+    lineWidth = 0;
+    available = textWidth;
+    lines += 1;
+  };
+
+  for (const token of tokens) {
+    if (token.space) {
+      if (!hasContent) continue;
+      lineWidth += token.width;
+      continue;
+    }
+    hasContent = true;
+    if (lineWidth > 0 && lineWidth + token.width > available) flush();
+    if (token.width > available && lineWidth === 0) {
+      const extra = Math.max(0, Math.ceil(token.width / available) - 1);
+      lines += extra;
+      lineWidth = token.width - extra * available;
+      lineSize = Math.max(lineSize, token.style.lineSize);
+      continue;
+    }
+    lineWidth += token.width;
+    lineSize = Math.max(lineSize, token.style.lineSize);
+  }
+  if (hasContent || tokens.length === 0) flush();
+
+  const lineHeight = (maxSize || size) * lineSpacing;
+  return (block.spaceBefore ?? 0) + Math.max(1, lines) * lineHeight + (block.spaceAfter ?? 0);
+}
+
+function tableColumns(table: TableBlock, width: number): number[] {
+  const rowColumns = table.rows.reduce(
+    (max, row) => Math.max(max, row.cells.reduce((sum, cell) => sum + (cell.colSpan ?? 1), 0)),
+    0
+  );
+  const count = Math.max(1, table.columnWidths?.length ?? 0, rowColumns);
+  const raw = table.columnWidths?.length ? [...table.columnWidths] : [];
+  while (raw.length < count) raw.push(raw[0] ?? 1);
+  const total = raw.reduce((sum, value) => sum + value, 0);
+  return total ? raw.map((value) => (value / total) * width) : Array(count).fill(width / count);
+}
+
+function tableHeight(table: TableBlock, width: number, document: UdfDocument, family: string, size: number): number {
+  if (!table.rows.length) return 0;
+  const columns = tableColumns(table, width);
+  let total = 0;
+  for (const row of table.rows) {
+    let rowHeight = row.height ?? 0;
+    let column = 0;
+    for (const cell of row.cells) {
+      const span = cell.colSpan ?? 1;
+      const cellWidth = Math.max(
+        1,
+        columns.slice(column, column + span).reduce((sum, value) => sum + value, 0) - CELL_PAD_X * 2
+      );
+      const contentHeight = cell.blocks.reduce(
+        (sum, block) => sum + blockHeight(block, cellWidth, document, family, size),
+        0
+      );
+      rowHeight = Math.max(rowHeight, contentHeight + CELL_PAD_Y * 2);
+      column += span;
+    }
+    total += Math.max(rowHeight, size * DEFAULT_LINE_SPACING + CELL_PAD_Y * 2);
+  }
+  return total + TABLE_GAP;
+}
+
+function imageDimensions(data: Uint8Array): { width: number; height: number } | undefined {
+  if (data.length >= 24 && data[0] === 0x89 && data[1] === 0x50) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    return { width: view.getUint32(16), height: view.getUint32(20) };
+  }
+  if (data.length >= 10 && data[0] === 0x47 && data[1] === 0x49 && data[2] === 0x46) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    return { width: view.getUint16(6, true), height: view.getUint16(8, true) };
+  }
+  if (data.length >= 26 && data[0] === 0x42 && data[1] === 0x4d) {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    return { width: view.getInt32(18, true), height: Math.abs(view.getInt32(22, true)) };
+  }
+  if (data.length >= 4 && data[0] === 0xff && data[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < data.length) {
+      if (data[offset] !== 0xff) {
+        offset += 1;
+        continue;
+      }
+      const marker = data[offset + 1]!;
+      if (marker >= 0xc0 && marker <= 0xc3) {
+        const height = (data[offset + 5]! << 8) | data[offset + 6]!;
+        const width = (data[offset + 7]! << 8) | data[offset + 8]!;
+        return { width, height };
+      }
+      const length = (data[offset + 2]! << 8) | data[offset + 3]!;
+      offset += 2 + Math.max(2, length);
+    }
+  }
+  return undefined;
+}
+
+function imageHeight(block: ImageBlock, width: number, document: UdfDocument): number {
+  const asset = document.assets.find((item) => item.id === block.assetId);
+  const intrinsic = asset ? imageDimensions(asset.data) : undefined;
+  let imageWidth = block.width;
+  let imageHeightValue = block.height;
+  if (imageWidth && !imageHeightValue) {
+    imageHeightValue = intrinsic ? (imageWidth * intrinsic.height) / intrinsic.width : imageWidth * 0.75;
+  }
+  if (imageHeightValue && !imageWidth) {
+    imageWidth = intrinsic ? (imageHeightValue * intrinsic.width) / intrinsic.height : imageHeightValue / 0.75;
+  }
+  if (!imageWidth && !imageHeightValue) {
+    imageWidth = intrinsic ? intrinsic.width * PT_PER_PX : 120;
+    imageHeightValue = intrinsic ? intrinsic.height * PT_PER_PX : 90;
+  }
+  if (imageWidth !== undefined && imageWidth > width) {
+    imageHeightValue = ((imageHeightValue ?? 0) * width) / imageWidth;
+  }
+  return Math.max(1, imageHeightValue ?? 90);
+}
+
+export function blockHeight(
+  block: DocumentBlock,
+  width: number,
+  document: UdfDocument,
+  family = DEFAULT_FONT_FAMILY,
+  size = DEFAULT_FONT_SIZE
+): number {
+  switch (block.type) {
+    case "paragraph":
+      return paragraphHeight(block, width, family, size);
+    case "table":
+      return tableHeight(block, width, document, family, size);
+    case "image":
+      return imageHeight(block, width, document);
+    case "pageBreak":
+      return 0;
+  }
+}
+
+export function sectionHeight(
+  blocks: DocumentBlock[],
+  width: number,
+  document: UdfDocument,
+  family = DEFAULT_FONT_FAMILY,
+  size = DEFAULT_FONT_SIZE
+): number {
+  return blocks.reduce((sum, block) => sum + blockHeight(block, width, document, family, size), 0);
+}
+
+/** Approximate the body height left after page margins, header and footer. */
+export function pageContentHeight(
+  document: UdfDocument,
+  width: number,
+  height: number,
+  family = DEFAULT_FONT_FAMILY,
+  size = DEFAULT_FONT_SIZE
+): number {
+  const header = document.header.length
+    ? sectionHeight(document.header, width, document, family, size) + 12
+    : 0;
+  const footer = document.footer.length
+    ? sectionHeight(document.footer, width, document, family, size) + 14
+    : 0;
+  return Math.max(
+    48,
+    height - document.page.margins.top - document.page.margins.bottom - header - footer - 8
+  );
+}
+
+export interface PageSlice {
+  block: DocumentBlock;
+  index: number;
+}
+
+/** Splits blocks into pages at block boundaries and explicit page breaks. */
+export function paginateBlocks(
+  blocks: DocumentBlock[],
+  contentHeight: number,
+  width: number,
+  document: UdfDocument,
+  family = DEFAULT_FONT_FAMILY,
+  size = DEFAULT_FONT_SIZE
+): PageSlice[][] {
+  const pages: PageSlice[][] = [[]];
+  let used = 0;
+  blocks.forEach((block, index) => {
+    if (block.type === "pageBreak") {
+      pages.push([]);
+      used = 0;
+      return;
+    }
+    const height = blockHeight(block, width, document, family, size);
+    if (used > 0 && used + height > contentHeight) {
+      pages.push([]);
+      used = 0;
+    }
+    pages[pages.length - 1]!.push({ block, index });
+    used += height;
+  });
+  return pages;
+}

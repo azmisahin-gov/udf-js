@@ -25,6 +25,8 @@ version on focus and every 30 minutes; when one is ready the editor shows
 - Rich text, real UYAP lists, tables (nested tables in the model), images,
   headers/footers, page numbers, page breaks, paragraph spacing, find & replace,
   undo/redo, autosave drafts, browser-side PDF export and print.
+- Automatic pagination in the editor (block-height measurement), a real page
+  counter, and previous/next page navigation in the status bar.
 - Zoom presets (50–200%) with fit-page and fit-width modes.
 
 ## Current capabilities
@@ -77,7 +79,8 @@ load a local `.udf` file (or drag one onto the page), **Save** to download the e
 blank document, and **Sample** for a synthetic official letter with a logo, chart, table
 and an image inside a table cell. The editor supports in-page text editing, text marks,
 alignment, tables, page breaks and image insertion; images fit inside table cells and
-wide tables are scaled to the page width.
+wide tables are scaled to the page width. Long content is paginated automatically and
+the status bar shows the current page with previous/next controls.
 
 Runnable SDK examples live in `apps/playground`:
 

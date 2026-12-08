@@ -3,6 +3,18 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.3.3 — 2026-12-08
+
+### Editörde otomatik sayfalama
+
+- Blok yükseklikleri canvas ile ölçülerek içerik otomatik sayfalara bölünür;
+  durum çubuğu ve sayfa altı “Sayfa X / Y” gerçek sayfa sayısını gösterir.
+- Elle konan sayfa sonları korunur.
+- Durum çubuğuna önceki/sonraki sayfa düğmeleri ve sayfa göstergesi eklendi.
+- Editörde satır aralığı çarpan olarak düzeltildi (`LineSpacing` 0.08 → 1.08).
+- Sınır: blok içi (paragraf/tablo satırı) bölme yoktur; tek çok uzun blok
+  sayfayı taşırabilir.
+
 ## 0.3.2 — 2026-12-08
 
 ### Büyük XML kaynakları

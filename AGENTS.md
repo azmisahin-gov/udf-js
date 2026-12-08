@@ -70,6 +70,10 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   GIF/BMP/WebP görseller, `properties/bgImage` antet/arka plan görseli desteklenir.
 - Araç çubuğu: geri al/ileri al, biçim, font, punto, renk, hizalama, görsel
   boyutlandırma, görsel/tablo/paragraf/sayfa sonu, taşı/sil, zoom.
+- **Otomatik sayfalama:** blok yükseklikleri canvas ile ölçülür; içerik sayfa
+  yüksekliğine göre otomatik bölünür. Durum çubuğunda “Sayfa X / Y” ve
+  önceki/sonraki sayfa düğmeleri vardır. Elle `pageBreak` korunur. Blok içi
+  (tek uzun paragraf veya tablo satırı) bölme yapılmaz.
 - **Şablon** doğrudan modelden resmî yazı iskeleti açar; UDF turu yoktur.
 - Açılan gerçek dosyalardaki dönüşüm uyarıları durum çubuğunda **“N uyarı”**
   olarak gösterilir.
