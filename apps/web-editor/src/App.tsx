@@ -21,6 +21,7 @@ import fallbackUrl from "@udf-js/pdf/fonts/Fallback.ttf?url";
 import { convertUdfToDocument, readUdf } from "@udf-js/reader";
 import type { DocumentTemplate } from "@udf-js/templates";
 import EditorView, { type DraftStatus } from "./EditorView.js";
+import ErrorBoundary from "./ErrorBoundary.js";
 import TemplateGallery from "./TemplateGallery.js";
 import { isInstallAvailable, promptInstall } from "./pwa.js";
 import { buildSampleDocument } from "./sample.js";
@@ -35,6 +36,36 @@ function decodeBase64Url(value: string): string {
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return new TextDecoder().decode(bytes);
+}
+
+function decodeBase64Bytes(value: string): Uint8Array {
+  const normalized = value.replace(/-/gu, "+").replace(/_/gu, "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  const binary = window.atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+/** Bir UDF (zip) dosyasının başka uygulamadan aktarımı: ?importFile=<anahtar> veya #udffile=<base64url>. */
+function readHandoffUdf(): { bytes: Uint8Array; fileName: string } | undefined {
+  try {
+    const key = new URLSearchParams(window.location.search).get("importFile");
+    if (key) {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return undefined;
+      window.localStorage.removeItem(key);
+      const payload = JSON.parse(raw) as { fileName?: string; data?: string };
+      if (!payload || typeof payload.data !== "string") return undefined;
+      return { bytes: decodeBase64Bytes(payload.data), fileName: payload.fileName || "aktarilan-belge.udf" };
+    }
+    if (window.location.hash.startsWith("#udffile=")) {
+      return { bytes: decodeBase64Bytes(window.location.hash.slice(10)), fileName: "aktarilan-belge.udf" };
+    }
+  } catch {
+    /* bozuk aktarım sessizce yok sayılır */
+  }
+  return undefined;
 }
 
 function readHandoffDraft(): EditorDraft | undefined {
@@ -188,6 +219,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handoffUdf = readHandoffUdf();
+    if (handoffUdf) {
+      const previous = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (previous) window.localStorage.setItem(DRAFT_STORAGE_KEY + ":prev", previous);
+      window.history.replaceState(null, "", window.location.pathname);
+      void loadBytes(handoffUdf.bytes, handoffUdf.fileName).then(() => {
+        setMessage("Başka bir uygulamadan aktarılan UDF açıldı: " + handoffUdf.fileName);
+      });
+      return;
+    }
     const handoff = readHandoffDraft();
     if (handoff) {
       const existing = window.localStorage.getItem(DRAFT_STORAGE_KEY);
@@ -492,6 +533,7 @@ export default function App() {
         onSelect={selectTemplate}
       />
 
+      <ErrorBoundary>
       <EditorView
         model={model}
         issues={issues}
@@ -505,6 +547,7 @@ export default function App() {
         onChange={handleModelChange}
         draftStatus={draftStatus}
       />
+      </ErrorBoundary>
     </main>
   );
 }
