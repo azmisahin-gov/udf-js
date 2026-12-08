@@ -1488,6 +1488,10 @@ export default function EditorView({
               if (!background) return null;
               const asset = model.assets.find((item) => item.id === background.assetId);
               if (!asset) return null;
+              const left = background.leftMargin ?? 0;
+              const top = background.topMargin ?? 0;
+              const right = background.rightMargin ?? 0;
+              const bottom = background.bottomMargin ?? 0;
               return (
                 <img
                   className="editor-page-background"
@@ -1495,10 +1499,10 @@ export default function EditorView({
                   alt=""
                   aria-hidden="true"
                   style={{
-                    left: `${background.leftMargin ?? 0}pt`,
-                    top: `${background.topMargin ?? 0}pt`,
-                    right: `${background.rightMargin ?? 0}pt`,
-                    bottom: `${background.bottomMargin ?? 0}pt`
+                    left: `${left}pt`,
+                    top: `${top}pt`,
+                    width: `${Math.max(1, widthPt - left - right)}pt`,
+                    height: `${Math.max(1, heightPt - top - bottom)}pt`
                   }}
                 />
               );
