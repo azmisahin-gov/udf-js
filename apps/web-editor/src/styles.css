@@ -301,7 +301,7 @@ h1, h2, h3, p { margin-top: 0; }
 .editor-main .editor-canvas { flex: 1; min-width: 0; }
 .thumbnail-rail { flex: 0 0 176px; overflow-y: auto; padding: 12px 10px 24px; border-left: 1px solid var(--line); background: #f8fafc; }
 .thumbnail-rail-title { margin-bottom: 10px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-align: center; text-transform: uppercase; }
-.page-thumb { display: block; width: 100%; margin: 0 0 12px; padding: 0; border: 0; background: none; text-align: center; cursor: pointer; }
+.page-thumb { display: block; width: 100%; margin: 0 0 12px; padding: 0; border: 0; background: none; text-align: center; cursor: pointer; content-visibility: auto; contain-intrinsic-size: 40mm 60mm; }
 .page-thumb:focus-visible { outline: 2px solid #7db9ff; outline-offset: 3px; }
 .page-thumb-frame { display: block; margin: 0 auto; overflow: hidden; border: 2px solid transparent; border-radius: 3px; background: #fff; box-shadow: 0 1px 4px rgba(15, 31, 56, .14); }
 .page-thumb.is-current .page-thumb-frame { border-color: var(--accent); }

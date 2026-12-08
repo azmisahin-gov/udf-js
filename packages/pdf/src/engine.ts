@@ -16,6 +16,19 @@ import type {
 } from "@udf-js/core";
 import type { PdfFontSet } from "./fonts.js";
 
+export interface PdfPageSlice {
+  blockIndex: number;
+  paragraphRange?: { start: number; end: number };
+  paragraphFirst?: boolean;
+  paragraphLast?: boolean;
+  tableRange?: { start: number; end: number };
+}
+
+/** Optional forced page plan from the editor; keeps PDF page boundaries aligned. */
+export interface PdfPagePlan {
+  slices: PdfPageSlice[];
+}
+
 export interface WritePdfOptions {
   fonts: PdfFontSet;
   title?: string;
@@ -26,6 +39,7 @@ export interface WritePdfOptions {
   defaultFontSize?: number;
   defaultLineSpacing?: number;
   defaultColor?: string;
+  pages?: PdfPagePlan[];
 }
 
 interface FontFamily {
@@ -106,6 +120,7 @@ interface LayoutContext {
   pageIndex: number;
   boundsForPage: (pageIndex: number) => { top: number; bottom: number };
   addPage: () => Op[];
+  tableGap: number;
   numberCounters: Map<string, number>;
   lastListKey: string | null;
   totalPages: number;
@@ -756,7 +771,7 @@ function layoutTable(block: TableBlock, ctx: LayoutContext): void {
     ctx.y = rowTop - heights[rowIndex];
   }
 
-  ctx.y -= 6;
+  ctx.y -= ctx.tableGap;
 }
 
 function isPng(data: Uint8Array): boolean {
@@ -853,6 +868,35 @@ function pageNumberBlock(attributes: PageSectionAttributes, pageNumber: number, 
   if (color !== undefined) marks.color = color;
   const alignment: TextAlignment = bits & 64 ? "right" : bits & 32 ? "center" : "left";
   return { type: "paragraph", alignment, runs: [{ type: "text", text, marks }] };
+}
+
+function paragraphTextLength(block: ParagraphBlock): number {
+  return (block.runs ?? []).reduce(
+    (sum, run) => sum + (run.type === "tab" ? 1 : run.text.length),
+    0
+  );
+}
+
+function sliceRuns(runs: ParagraphRun[], start: number, end: number): ParagraphRun[] {
+  const result: ParagraphRun[] = [];
+  let offset = 0;
+  for (const run of runs) {
+    const length = run.type === "tab" ? 1 : run.text.length;
+    const runStart = offset;
+    const runEnd = offset + length;
+    offset = runEnd;
+    if (runEnd <= start || runStart >= end) continue;
+    if (run.type === "tab") {
+      result.push({ type: "tab", text: "\t" });
+      continue;
+    }
+    const localStart = Math.max(0, start - runStart);
+    const localEnd = Math.min(length, end - runStart);
+    if (localEnd <= localStart) continue;
+    const text = run.text.slice(localStart, localEnd);
+    if (text) result.push({ ...run, text });
+  }
+  return result;
 }
 
 function pageStartNumber(document: UdfDocument): number {
@@ -1071,6 +1115,7 @@ export async function writePdf(document: UdfDocument, options: WritePdfOptions):
     pageIndex: 0,
     boundsForPage: () => ({ top: pageHeight - margins.top, bottom: margins.bottom }),
     addPage,
+    tableGap: 6,
     numberCounters: new Map(),
     lastListKey: null,
     totalPages: 1
@@ -1104,21 +1149,62 @@ export async function writePdf(document: UdfDocument, options: WritePdfOptions):
   };
   baseContext.boundsForPage = boundsForPage;
 
-  const firstBounds = boundsForPage(0);
-  addPage();
-  const bodyContext: LayoutContext = {
-    ...baseContext,
-    ops: surface.ops[0],
-    y: firstBounds.top,
-    top: firstBounds.top,
-    bottom: firstBounds.bottom,
-    paginate: true,
-    bodyTop: firstBounds.top,
-    bodyBottom: firstBounds.bottom,
-    pageIndex: 0,
-    boundsForPage
-  };
-  layoutBlocks(document.blocks, bodyContext);
+  if (options.pages?.length) {
+    const plan = options.pages;
+    for (let index = 0; index < plan.length; index += 1) {
+      addPage();
+      const bounds = boundsForPage(index);
+      const pageContext: LayoutContext = {
+        ...baseContext,
+        ops: surface.ops[index]!,
+        y: bounds.top,
+        top: bounds.top,
+        bottom: bounds.bottom,
+        paginate: false,
+        bodyTop: bounds.top,
+        bodyBottom: bounds.bottom,
+        pageIndex: index,
+        boundsForPage
+      };
+      for (const slice of plan[index]!.slices) {
+        const block = document.blocks[slice.blockIndex];
+        if (!block) continue;
+        let renderBlock: DocumentBlock = block;
+        if (block.type === "paragraph" && slice.paragraphRange) {
+          const first = slice.paragraphFirst ?? slice.paragraphRange.start === 0;
+          const last = slice.paragraphLast ?? slice.paragraphRange.end >= paragraphTextLength(block);
+          renderBlock = {
+            ...block,
+            runs: sliceRuns(block.runs, slice.paragraphRange.start, slice.paragraphRange.end),
+            firstLineIndent: first ? block.firstLineIndent : 0,
+            spaceBefore: first ? block.spaceBefore : undefined,
+            spaceAfter: last ? block.spaceAfter : undefined
+          };
+        } else if (block.type === "table" && slice.tableRange) {
+          renderBlock = { ...block, rows: block.rows.slice(slice.tableRange.start, slice.tableRange.end) };
+        }
+        pageContext.tableGap =
+          block.type === "table" && slice.tableRange && slice.tableRange.end < block.rows.length ? 0 : 6;
+        layoutBlocks([renderBlock], pageContext);
+      }
+    }
+  } else {
+    const firstBounds = boundsForPage(0);
+    addPage();
+    const bodyContext: LayoutContext = {
+      ...baseContext,
+      ops: surface.ops[0],
+      y: firstBounds.top,
+      top: firstBounds.top,
+      bottom: firstBounds.bottom,
+      paginate: true,
+      bodyTop: firstBounds.top,
+      bodyBottom: firstBounds.bottom,
+      pageIndex: 0,
+      boundsForPage
+    };
+    layoutBlocks(document.blocks, bodyContext);
+  }
 
   const totalPages = surface.pages.length;
   const startNumber = pageStartNumber(document);

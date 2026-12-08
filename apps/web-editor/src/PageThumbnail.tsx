@@ -183,7 +183,7 @@ export function PageThumbnail({ model, pageBlocks, pageIndex, current, assetUrl,
       }}
       aria-label={`Sayfa ${pageIndex + 1}`}
     >
-      <div className="page-thumb-frame" style={{ width: `${widthMm * scale}mm`, height: `${heightMm * scale}mm` }}>
+      <div className="page-thumb-frame" aria-hidden="true" style={{ width: `${widthMm * scale}mm`, height: `${heightMm * scale}mm` }}>
         <div
           className="page-thumb-page"
           style={{

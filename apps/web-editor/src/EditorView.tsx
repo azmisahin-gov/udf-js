@@ -19,6 +19,7 @@ import type {
   TextMarks,
   UdfDocument
 } from "@udf-js/core";
+import type { PdfPagePlan } from "@udf-js/pdf";
 import {
   clearTableCell,
   createEditorHistory,
@@ -68,6 +69,8 @@ interface EditorViewProps {
   /** Called after any model mutation so the host can autosave. */
   onChange?: () => void;
   draftStatus?: DraftStatus;
+  /** Host-provided ref receiving the current page plan for PDF export. */
+  pdfPlanRef?: { current: PdfPagePlan[] | null };
 }
 
 const ZERO_WIDTH = /\u200B/gu;
@@ -315,7 +318,8 @@ export default function EditorView({
   saveError,
   showSave = true,
   onChange,
-  draftStatus = "off"
+  draftStatus = "off",
+  pdfPlanRef
 }: EditorViewProps) {
   const [revision, setRevision] = useState(0);
   const [selection, setSelection] = useState<Selection>(null);
@@ -1014,6 +1018,18 @@ export default function EditorView({
   useEffect(() => {
     setCurrentPage((value) => Math.min(Math.max(1, value), pages.length));
   }, [pages.length]);
+  useEffect(() => {
+    if (!pdfPlanRef) return;
+    pdfPlanRef.current = pages.map((page) => ({
+      slices: page.map((slice) => ({
+        blockIndex: slice.index,
+        paragraphRange: slice.paragraphRange,
+        paragraphFirst: slice.paragraphFirst,
+        paragraphLast: slice.paragraphLast,
+        tableRange: slice.tableRange
+      }))
+    }));
+  }, [pages, pdfPlanRef]);
   const counts = countDocumentText([...model.blocks, ...model.header, ...model.footer]);
   const listMarkers = new Map<number, string>();
   {

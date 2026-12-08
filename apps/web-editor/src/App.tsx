@@ -8,7 +8,7 @@ import {
   type EditorDraft
 } from "@udf-js/editor-adapter";
 import { writeUdf } from "@udf-js/writer";
-import type { PdfFontSet } from "@udf-js/pdf";
+import type { PdfFontSet, PdfPagePlan } from "@udf-js/pdf";
 import serifRegularUrl from "@udf-js/pdf/fonts/LiberationSerif-Regular.ttf?url";
 import serifBoldUrl from "@udf-js/pdf/fonts/LiberationSerif-Bold.ttf?url";
 import serifItalicUrl from "@udf-js/pdf/fonts/LiberationSerif-Italic.ttf?url";
@@ -104,6 +104,7 @@ export default function App() {
   const [installAvailable, setInstallAvailable] = useState(() => isInstallAvailable());
 
   const modelRef = useRef(model);
+  const pdfPlanRef = useRef<PdfPagePlan[] | null>(null);
   const fileNameRef = useRef(fileName);
   const draftReadyRef = useRef(draftReady);
   const autosaveTimer = useRef<number | null>(null);
@@ -334,7 +335,8 @@ export default function App() {
       const bytes = await writePdf(model, {
         fonts,
         title: fileName.replace(/\.udf$/i, ""),
-        author: "UDF-JS"
+        author: "UDF-JS",
+        ...(pdfPlanRef.current ? { pages: pdfPlanRef.current } : {})
       });
       downloadFile(bytes, fileName.replace(/\.udf$/i, "") + ".pdf", "application/pdf");
       setMessage(
@@ -424,6 +426,7 @@ export default function App() {
         model={model}
         issues={issues}
         fileName={fileName}
+        pdfPlanRef={pdfPlanRef}
         onSave={save}
         saving={saving}
         saveMessage={message}

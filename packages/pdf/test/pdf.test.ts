@@ -128,6 +128,35 @@ describe("writePdf", () => {
     expect(parsed.getPageCount()).toBeGreaterThan(1);
   });
 
+  it("honours an explicit page plan", async () => {
+    const document = createDocument();
+    addParagraph(document, "Birinci blok");
+    addParagraph(document, "İkinci blok");
+    const bytes = await writePdf(document, {
+      fonts,
+      pages: [
+        { slices: [{ blockIndex: 0 }] },
+        { slices: [{ blockIndex: 1 }] }
+      ]
+    });
+    const parsed = await PDFDocument.load(bytes);
+    expect(parsed.getPageCount()).toBe(2);
+  });
+
+  it("honours paragraph fragment ranges in a page plan", async () => {
+    const document = createDocument();
+    addParagraph(document, "Uzun metin ".repeat(80));
+    const bytes = await writePdf(document, {
+      fonts,
+      pages: [
+        { slices: [{ blockIndex: 0, paragraphRange: { start: 0, end: 120 }, paragraphFirst: true, paragraphLast: false }] },
+        { slices: [{ blockIndex: 0, paragraphRange: { start: 120, end: 880 }, paragraphFirst: false, paragraphLast: true }] }
+      ]
+    });
+    const parsed = await PDFDocument.load(bytes);
+    expect(parsed.getPageCount()).toBe(2);
+  });
+
   it("supports landscape pages", async () => {
     const document = createDocument({ page: { orientation: "landscape" } });
     addParagraph(document, "Yatay sayfa");

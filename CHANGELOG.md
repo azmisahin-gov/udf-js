@@ -3,6 +3,16 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.3.7 — 2026-12-08
+
+### PDF sayfa sınırları editöre bağlandı
+
+- PDF dışa aktarma artık editörün sayfa planını kullanır: paragraf ve tablo
+  parçaları PDF’te de aynı sayfalara yerleştirilir.
+- Böylece ekrandaki “Sayfa X / Y” ile PDF sayfa sayısı aynı olur.
+- Plan verilmezse yazıcı eskisi gibi otomatik sayfalar.
+- Sayfa planı, paragraf metin aralıklarını ve tablo satır aralıklarını taşır.
+
 ## 0.3.6 — 2026-12-08
 
 ### Sayfa thumbnail’ları

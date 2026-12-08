@@ -80,6 +80,10 @@ end up in the file. Characters missing from every embedded face become `?`.
 - `LineSpacing` is treated as a UDF increment over single spacing (0.08 -> 1.08),
   matching the reader/writer conversion. `Hanging` is folded into the model's
   left/first-line indents.
+- `pages` can carry the editor's page plan (`PdfPagePlan[]`). Each slice names a
+  block and optional paragraph/table ranges; the writer then forces the same
+  page boundaries instead of paginating automatically. The editor uses this to
+  keep on-screen and PDF page counts aligned.
 
 ## Limits
 

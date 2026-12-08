@@ -79,6 +79,9 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   düğmeleri ve sayfa seçme listesi vardır. Sağdaki **Sayfalar** paneli statik
   sayfa thumbnail’ları gösterir; thumbnail’a tıklayınca o sayfaya gidilir.
   Panel dar ekranlarda gizlenir ve durum çubuğundan açılıp kapatılabilir.
+- **PDF sayfa planı:** Editör, sayfa planını (`PdfPagePlan`) PDF yazıcısına
+  geçirir; paragraf/tablo parçaları PDF’te aynı sayfalara yerleşir. Böylece
+  ekran ve PDF sayfa sayısı eşleşir. Plan yoksa yazıcı otomatik sayfalar.
 - **Şablon** doğrudan modelden resmî yazı iskeleti açar; UDF turu yoktur.
 - Açılan gerçek dosyalardaki dönüşüm uyarıları durum çubuğunda **“N uyarı”**
   olarak gösterilir.
