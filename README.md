@@ -59,6 +59,9 @@ The editor accepts a document from another application on the same origin withou
   `udf-js:draft:v1:prev` instead of being overwritten.
 - `#udf=<base64url>` — the same JSON draft encoded in the URL fragment. Works across origins
   (for example when the sending app and the editor are on different hosts) and for small reports.
+- `?importFile=<key>` — a generated `.udf` (zip) document stored as base64 under `<key>`; the editor
+  runs its normal reader, so the result is the same as opening the file with **Open**.
+- `#udffile=<base64url>` — the same UDF bytes in the URL fragment (cross-origin, small documents).
 
 ```ts
 // Sender (any app on the same origin)

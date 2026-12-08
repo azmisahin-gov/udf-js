@@ -13,6 +13,13 @@ Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numa
   doğrudan düzenlenebilir. Var olan taslak silinmez, `udf-js:draft:v1:prev` anahtarına yedeklenir.
 - Kullanım: CDR Analiz raporundaki **Editörde düzenle** düğmesi.
 
+### UDF dosyası aktarımı ve çökme koruması
+
+- Editör `?importFile=<anahtar>` (aynı kaynakta `localStorage`) ve `#udffile=<base64url>`
+  ile üretilmiş bir UDF (zip) belgesini açabiliyor; mevcut `?import` / `#udf` model yolu korunuyor.
+- Düzenlenebilir görünüm çökerse beyaz ekran yerine açıklayıcı panel gösterilir
+  (`ErrorBoundary`); belge dosyası değişmez.
+
 ## 0.3.8 — 2026-12-08
 
 ### Word (DOCX) çıktısı
