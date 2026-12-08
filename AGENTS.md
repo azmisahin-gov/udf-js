@@ -150,7 +150,8 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
   bilinmeyen XML/şekil/metin kutuları çizilmez; SVG gömülmez; tam iki yana
   yaslama için Türkçe heceleme yoktur. DOCX dışa aktarma henüz yoktur.
 - Büyük belgeler: ZIP açma sınırı 200 MB sıkıştırılmış / 500 MB açılmış,
-  tek görsel 96 MB. Daha büyük dosyalar hata verir.
+  XML kaynağı 500 MB, XML düğümü 2 milyon, tek görsel 96 MB. Daha büyük
+  dosyalar hata verir.
 - Büyük rapor performansı: 1.326 blok ve 120 tablo için yazma ~33 ms, okuma ve
   dönüştürme ~89 ms (Node, sentetik ölçüm).
 

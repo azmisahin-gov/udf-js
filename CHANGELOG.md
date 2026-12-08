@@ -3,6 +3,15 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.3.2 — 2026-12-08
+
+### Büyük XML kaynakları
+
+- XML ayrıştırıcı sınırı 20 MB'tan 500 MB'a, düğüm sınırı 250 binden 2
+  milyona yükseltildi. `XML source exceeds the 20971520 byte limit` hatası
+  büyük `content.xml` dosyalarında artık çıkmaz.
+- Boyut denetimi, küçük belgelerde tüm kaynağı yeniden kodlamadan yapılır.
+
 ## 0.3.1 — 2026-12-08
 
 ### Gerçek UDF uyumu ve büyük belgeler

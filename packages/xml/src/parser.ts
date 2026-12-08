@@ -125,11 +125,17 @@ function readName(source: string, offset: number): { name: string; next: number 
  * can inspect unknown UDF extensions without reserializing or normalizing them.
  */
 export function parseXml(source: string, options: ParseXmlOptions = {}): XmlDocument {
-  const maxBytes = options.maxBytes ?? 20 * 1024 * 1024;
-  const maxNodes = options.maxNodes ?? 250_000;
+  const maxBytes = options.maxBytes ?? 500 * 1024 * 1024;
+  const maxNodes = options.maxNodes ?? 2_000_000;
   const maxDepth = options.maxDepth ?? 256;
-  if (new TextEncoder().encode(source).byteLength > maxBytes) {
-    throw new RangeError("XML source exceeds the " + maxBytes + " byte limit.");
+  // UTF-8 is at most three bytes per UTF-16 code unit, so avoid encoding the
+  // whole source just to check a small document.
+  if (source.length > maxBytes ||
+      (source.length > Math.floor(maxBytes / 3) &&
+        new TextEncoder().encode(source).byteLength > maxBytes)) {
+    throw new RangeError(
+      "XML source exceeds the " + Math.round(maxBytes / (1024 * 1024)) + " MB limit."
+    );
   }
 
   const documentChildren: XmlNode[] = [];
