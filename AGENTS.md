@@ -72,10 +72,11 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   boyutlandırma, görsel/tablo/paragraf/sayfa sonu, taşı/sil, zoom.
 - **Otomatik sayfalama:** blok yükseklikleri önce canvas ile tahmin edilir,
   ardından gerçek DOM yükseklikleri ölçülerek sayfalar kesinleştirilir. Uzun
-  tablolar **satır bazında** bölünür (`rowSpan` grupları korunur); elle
-  `pageBreak` korunur. Durum çubuğunda “Sayfa X / Y”, önceki/sonraki düğmeleri
-  ve sayfa seçme listesi vardır. Tek bir çok uzun paragraf satır bazında
-  bölünmez.
+  **paragraflar satır bazında**, uzun **tablolar satır bazında** bölünür
+  (`rowSpan` grupları korunur); elle `pageBreak` korunur. Paragraf parçaları
+  düzenlenebilir; düzenleme orijinal metin aralığına geri yazılır ve odak
+  kaybında sayfalama yenilenir. Durum çubuğunda “Sayfa X / Y”, önceki/sonraki
+  düğmeleri ve sayfa seçme listesi vardır.
 - **Şablon** doğrudan modelden resmî yazı iskeleti açar; UDF turu yoktur.
 - Açılan gerçek dosyalardaki dönüşüm uyarıları durum çubuğunda **“N uyarı”**
   olarak gösterilir.

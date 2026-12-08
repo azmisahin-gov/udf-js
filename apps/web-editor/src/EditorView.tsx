@@ -33,7 +33,7 @@ import {
   type EditorHistory
 } from "@udf-js/editor-adapter";
 import { parseRunsFromElement } from "./rich-text-dom.js";
-import { paginateBlocks, pageContentHeight, type TableRange } from "./pagination.js";
+import { paginateBlocks, pageContentHeight, paragraphTextLength, type TableRange } from "./pagination.js";
 
 type Selection =
   | { kind: "body"; index: number }
@@ -134,6 +134,62 @@ function paragraphStyle(block: ParagraphBlock): CSSProperties {
   return style;
 }
 
+function runLength(run: ParagraphRun): number {
+  return run.type === "tab" ? 1 : run.text.length;
+}
+
+function paragraphRunsLength(runs: ParagraphRun[]): number {
+  return runs.reduce((sum, run) => sum + runLength(run), 0);
+}
+
+function sliceRuns(runs: ParagraphRun[], start: number, end: number): ParagraphRun[] {
+  const result: ParagraphRun[] = [];
+  let offset = 0;
+  for (const run of runs) {
+    const length = runLength(run);
+    const runStart = offset;
+    const runEnd = offset + length;
+    offset = runEnd;
+    if (runEnd <= start || runStart >= end) continue;
+    if (run.type === "tab") {
+      result.push({ type: "tab", text: "\t" });
+      continue;
+    }
+    const localStart = Math.max(0, start - runStart);
+    const localEnd = Math.min(length, end - runStart);
+    if (localEnd <= localStart) continue;
+    const text = run.text.slice(localStart, localEnd);
+    if (text) result.push({ ...run, text });
+  }
+  return result;
+}
+
+function mergeRuns(runs: ParagraphRun[]): ParagraphRun[] {
+  const result: ParagraphRun[] = [];
+  for (const run of runs) {
+    if (run.type === "text" && !run.text) continue;
+    const previous = result[result.length - 1];
+    if (
+      run.type === "text" &&
+      previous?.type === "text" &&
+      JSON.stringify(previous.marks ?? {}) === JSON.stringify(run.marks ?? {})
+    ) {
+      previous.text += run.text;
+    } else {
+      result.push(run.type === "text" ? { ...run, marks: run.marks ? { ...run.marks } : undefined } : { ...run });
+    }
+  }
+  return result;
+}
+
+function spliceRuns(runs: ParagraphRun[], start: number, end: number, replacement: ParagraphRun[]): ParagraphRun[] {
+  return mergeRuns([
+    ...sliceRuns(runs, 0, start),
+    ...replacement,
+    ...sliceRuns(runs, end, paragraphRunsLength(runs))
+  ]);
+}
+
 function applyMarks(block: ParagraphBlock, patch: Partial<TextMarks>): void {
   if (block.runs.length === 0) {
     block.runs = [{ type: "text", text: "", marks: { ...patch } }];
@@ -216,9 +272,11 @@ function EditableParagraph({
   placeholder,
   listMarker,
   onFocus,
+  onBlur,
   onRuns,
   onSplit,
-  blockRef
+  blockRef,
+  textAlignLast
 }: {
   block: ParagraphBlock;
   selected: boolean;
@@ -226,9 +284,11 @@ function EditableParagraph({
   placeholder?: string;
   listMarker?: string;
   onFocus: () => void;
+  onBlur?: () => void;
   onRuns: (runs: ParagraphRun[]) => void;
   onSplit?: (offset: number) => void;
   blockRef?: (element: HTMLDivElement | null) => void;
+  textAlignLast?: "justify";
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const html = runsToHtml(block.runs);
@@ -262,12 +322,13 @@ function EditableParagraph({
         blockRef?.(element);
       }}
       className={`editable-paragraph${selected ? " is-selected" : ""}${placeholder ? " show-placeholder" : ""}`}
-      style={{ ...marksStyle(uniformMarks), ...paragraphStyle(block) }}
+      style={{ ...marksStyle(uniformMarks), ...paragraphStyle(block), ...(textAlignLast ? { textAlignLast } : {}) }}
       contentEditable
       suppressContentEditableWarning
       spellCheck
       data-placeholder={placeholder ?? "Metin girin…"}
       onFocus={onFocus}
+      onBlur={onBlur}
       onInput={(event) => onRuns(parseRunsFromElement(event.currentTarget))}
       onPaste={(event) => {
         // Plain text only: pasted HTML could inject scripts or unsupported markup.
@@ -388,6 +449,18 @@ export default function EditorView({
   const editRuns = (block: ParagraphBlock, runs: ParagraphRun[], key: string) => {
     checkpoint(`text:${key}`);
     block.runs = runs.length > 0 ? runs : [{ type: "text", text: "" }];
+    onChangeRef.current?.();
+  };
+
+  const editParagraphRange = (
+    block: ParagraphBlock,
+    range: { start: number; end: number },
+    runs: ParagraphRun[],
+    key: string
+  ) => {
+    checkpoint(`text:${key}`);
+    block.runs = spliceRuns(block.runs, range.start, range.end, runs);
+    if (block.runs.length === 0) block.runs = [{ type: "text", text: "" }];
     onChangeRef.current?.();
   };
 
@@ -1110,24 +1183,50 @@ export default function EditorView({
     });
   }
 
-  function renderBodyBlock(block: DocumentBlock, index: number, tableRange?: TableRange) {
+  function renderBodyBlock(
+    block: DocumentBlock,
+    index: number,
+    tableRange?: TableRange,
+    paragraphRange?: { start: number; end: number },
+    paragraphFlags?: { first: boolean; last: boolean }
+  ) {
     if (block.type === "paragraph") {
+      const isFragment = paragraphRange !== undefined;
+      const isFirst = paragraphFlags?.first ?? true;
+      const isLast = paragraphFlags?.last ?? true;
+      const fragment: ParagraphBlock = isFragment
+        ? {
+            ...block,
+            runs: sliceRuns(block.runs, paragraphRange.start, paragraphRange.end),
+            firstLineIndent: isFirst ? block.firstLineIndent : 0,
+            spaceBefore: isFirst ? block.spaceBefore : undefined,
+            spaceAfter: isLast ? block.spaceAfter : undefined
+          }
+        : block;
       return (
         <EditableParagraph
-          key={`body-${index}`}
-          block={block}
+          key={`body-${index}-${paragraphRange?.start ?? 0}`}
+          block={fragment}
           selected={selection?.kind === "body" && selection.index === index}
-          autoFocus={autoFocusIndex === index}
+          autoFocus={autoFocusIndex === index && isFirst}
           placeholder={
-            model.blocks.length === 1 && paragraphText(block).trim() === ""
+            !isFragment && model.blocks.length === 1 && paragraphText(block).trim() === ""
               ? "Metni yazmak için tıklayın…"
               : undefined
           }
-          listMarker={listMarkers.get(index)}
+          listMarker={isFirst ? listMarkers.get(index) : undefined}
+          textAlignLast={isLast ? undefined : "justify"}
           onFocus={() => setSelection({ kind: "body", index })}
-          onRuns={(runs) => editRuns(block, runs, `body:${index}`)}
-          onSplit={(offset) => splitBodyParagraph(index, offset)}
-          blockRef={(element) => { blockRefs.current[index] = element; }}
+          onBlur={isFragment ? () => bump() : undefined}
+          onRuns={(runs) => {
+            if (paragraphRange) {
+              editParagraphRange(block, paragraphRange, runs, `body:${index}:${paragraphRange.start}`);
+            } else {
+              editRuns(block, runs, `body:${index}`);
+            }
+          }}
+          onSplit={(offset) => splitBodyParagraph(index, (paragraphRange?.start ?? 0) + offset)}
+          blockRef={isFragment ? undefined : (element) => { blockRefs.current[index] = element; }}
         />
       );
     }
@@ -1626,7 +1725,15 @@ export default function EditorView({
             <header className="editor-page-header">{renderSectionBlocks(model.header, "header")}</header>
             <div className="editor-page-body">
               {pageBlocks.length > 0
-                ? pageBlocks.map(({ block, index, tableRange }) => renderBodyBlock(block, index, tableRange))
+                ? pageBlocks.map(({ block, index, tableRange, paragraphRange, paragraphFirst, paragraphLast }) =>
+                    renderBodyBlock(
+                      block,
+                      index,
+                      tableRange,
+                      paragraphRange,
+                      paragraphRange ? { first: paragraphFirst ?? false, last: paragraphLast ?? false } : undefined
+                    )
+                  )
                 : <p className="editor-page-empty">Bu sayfa boş. Paragraf veya görsel ekleyin.</p>}
             </div>
             <footer className="editor-page-footer">{renderSectionBlocks(model.footer, "footer")}</footer>

@@ -31,6 +31,20 @@ interface Token {
   width: number;
   style: TextStyle;
   space: boolean;
+  start: number;
+  end: number;
+}
+
+export interface ParagraphLine {
+  start: number;
+  end: number;
+  height: number;
+}
+
+export interface ParagraphLayout {
+  lines: ParagraphLine[];
+  spaceBefore: number;
+  spaceAfter: number;
 }
 
 let measurementContext: CanvasRenderingContext2D | null | undefined;
@@ -63,17 +77,71 @@ function styleOf(marks: TextMarks | undefined, family: string, size: number): Te
   };
 }
 
-function paragraphHeight(block: ParagraphBlock, width: number, family: string, size: number): number {
+export function paragraphTextLength(block: ParagraphBlock): number {
+  return (block.runs ?? []).reduce(
+    (sum, run) => sum + (run.type === "tab" ? 1 : run.text.length),
+    0
+  );
+}
+
+function splitToken(token: Token, maxWidth: number): [Token, Token | null] {
+  let head = "";
+  let headWidth = 0;
+  let index = 0;
+  for (const char of token.text) {
+    const width = measure(char, token.style);
+    if (head && headWidth + width > maxWidth) break;
+    head += char;
+    headWidth += width;
+    index += char.length;
+  }
+  if (!head) {
+    head = token.text.slice(0, 1);
+    headWidth = measure(head, token.style);
+    index = head.length;
+  }
+  const tailText = token.text.slice(index);
+  return [
+    { ...token, text: head, width: headWidth, start: token.start, end: token.start + head.length },
+    tailText
+      ? { ...token, text: tailText, width: measure(tailText, token.style), start: token.start + head.length, end: token.end }
+      : null
+  ];
+}
+
+export function layoutParagraphLines(
+  block: ParagraphBlock,
+  width: number,
+  family = DEFAULT_FONT_FAMILY,
+  size = DEFAULT_FONT_SIZE
+): ParagraphLayout {
   const tokens: Token[] = [];
+  let offset = 0;
   for (const run of block.runs ?? []) {
     if (run.type === "tab") {
-      tokens.push({ text: "\t", width: DEFAULT_TAB, style: styleOf(undefined, family, size), space: true });
+      tokens.push({
+        text: "\t",
+        width: DEFAULT_TAB,
+        style: styleOf(undefined, family, size),
+        space: false,
+        start: offset,
+        end: offset + 1
+      });
+      offset += 1;
       continue;
     }
     const style = styleOf(run.marks, family, size);
     for (const part of (run.text ?? "").split(/(\s+)/)) {
       if (!part) continue;
-      tokens.push({ text: part, width: measure(part, style), style, space: /^\s+$/u.test(part) });
+      tokens.push({
+        text: part,
+        width: measure(part, style),
+        style,
+        space: /^\s+$/u.test(part),
+        start: offset,
+        end: offset + part.length
+      });
+      offset += part.length;
     }
   }
 
@@ -91,43 +159,76 @@ function paragraphHeight(block: ParagraphBlock, width: number, family: string, s
   const firstWidth = Math.max(1, textWidth - (block.firstLineIndent ?? 0));
   const lineSpacing = block.lineSpacing ?? DEFAULT_LINE_SPACING;
 
-  let lines = 0;
+  const lines: ParagraphLine[] = [];
+  let lineStart = 0;
+  let lineEnd = 0;
   let lineWidth = 0;
   let lineSize = 0;
-  let maxSize = 0;
   let available = firstWidth;
   let hasContent = false;
 
   const flush = (): void => {
-    maxSize = Math.max(maxSize, lineSize);
-    lineSize = 0;
+    lines.push({
+      start: lineStart,
+      end: lineEnd,
+      height: Math.max(lineSize || size, 1) * lineSpacing
+    });
+    lineStart = 0;
+    lineEnd = 0;
     lineWidth = 0;
+    lineSize = 0;
     available = textWidth;
-    lines += 1;
+    hasContent = false;
   };
 
   for (const token of tokens) {
     if (token.space) {
       if (!hasContent) continue;
+      if (lineWidth + token.width > available) continue;
       lineWidth += token.width;
       continue;
     }
-    hasContent = true;
-    if (lineWidth > 0 && lineWidth + token.width > available) flush();
-    if (token.width > available && lineWidth === 0) {
-      const extra = Math.max(0, Math.ceil(token.width / available) - 1);
-      lines += extra;
-      lineWidth = token.width - extra * available;
-      lineSize = Math.max(lineSize, token.style.lineSize);
-      continue;
-    }
-    lineWidth += token.width;
-    lineSize = Math.max(lineSize, token.style.lineSize);
-  }
-  if (hasContent || tokens.length === 0) flush();
 
-  const lineHeight = (maxSize || size) * lineSpacing;
-  return (block.spaceBefore ?? 0) + Math.max(1, lines) * lineHeight + (block.spaceAfter ?? 0);
+    if (hasContent && lineWidth + token.width > available) flush();
+
+    let remaining: Token | null = token;
+    while (remaining && remaining.width > available && lineWidth === 0) {
+      const [head, tail] = splitToken(remaining, available);
+      lineStart = head.start;
+      lineEnd = head.end;
+      lineSize = Math.max(lineSize, head.style.lineSize);
+      hasContent = true;
+      flush();
+      remaining = tail;
+    }
+    if (!remaining) continue;
+    if (!hasContent) lineStart = remaining.start;
+    lineWidth += remaining.width;
+    lineSize = Math.max(lineSize, remaining.style.lineSize);
+    lineEnd = remaining.end;
+    hasContent = true;
+  }
+  if (hasContent || lines.length === 0) {
+    if (!hasContent) {
+      lineStart = 0;
+      lineEnd = offset;
+      lineSize = size;
+    }
+    flush();
+  }
+
+  return {
+    lines,
+    spaceBefore: block.spaceBefore ?? 0,
+    spaceAfter: block.spaceAfter ?? 0
+  };
+}
+
+function paragraphHeight(block: ParagraphBlock, width: number, family: string, size: number): number {
+  const layout = layoutParagraphLines(block, width, family, size);
+  return layout.spaceBefore +
+    layout.lines.reduce((sum, line) => sum + line.height, 0) +
+    layout.spaceAfter;
 }
 
 function tableColumns(table: TableBlock, width: number): number[] {
@@ -299,6 +400,10 @@ export interface PageSlice {
   index: number;
   /** Present when a table is split across pages; rows are [start, end). */
   tableRange?: TableRange;
+  /** Present when a paragraph is split across pages; text offsets [start, end). */
+  paragraphRange?: { start: number; end: number };
+  paragraphFirst?: boolean;
+  paragraphLast?: boolean;
 }
 
 /** Optional DOM-measured heights; fall back to canvas estimates when absent. */
@@ -327,6 +432,52 @@ export function paginateBlocks(
   blocks.forEach((block, index) => {
     if (block.type === "pageBreak") {
       newPage();
+      return;
+    }
+
+    if (block.type === "paragraph") {
+      const layout = layoutParagraphLines(block, width, family, size);
+      const total = layout.spaceBefore +
+        layout.lines.reduce((sum, line) => sum + line.height, 0) +
+        layout.spaceAfter;
+      if (used + total <= contentHeight) {
+        pages[pages.length - 1]!.push({ block, index });
+        used += total;
+        return;
+      }
+
+      let lineIndex = 0;
+      let first = true;
+      while (lineIndex < layout.lines.length) {
+        const spaceBefore = first ? layout.spaceBefore : 0;
+        if (used > 0 && used + spaceBefore + layout.lines[lineIndex]!.height > contentHeight) newPage();
+        const available = contentHeight - used - (first ? layout.spaceBefore : 0);
+        let endLine = lineIndex;
+        let height = 0;
+        while (endLine < layout.lines.length && height + layout.lines[endLine]!.height <= available) {
+          height += layout.lines[endLine]!.height;
+          endLine += 1;
+        }
+        if (endLine === lineIndex) {
+          endLine = lineIndex + 1;
+          height = layout.lines[lineIndex]!.height;
+        }
+        const last = endLine >= layout.lines.length;
+        pages[pages.length - 1]!.push({
+          block,
+          index,
+          paragraphRange: {
+            start: first ? 0 : layout.lines[lineIndex]!.start,
+            end: last ? paragraphTextLength(block) : layout.lines[endLine]!.start
+          },
+          paragraphFirst: first,
+          paragraphLast: last
+        });
+        used += spaceBefore + height + (last ? layout.spaceAfter : 0);
+        lineIndex = endLine;
+        first = false;
+        if (lineIndex < layout.lines.length) newPage();
+      }
       return;
     }
 

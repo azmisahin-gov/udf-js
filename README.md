@@ -25,9 +25,9 @@ version on focus and every 30 minutes; when one is ready the editor shows
 - Rich text, real UYAP lists, tables (nested tables in the model), images,
   headers/footers, page numbers, page breaks, paragraph spacing, find & replace,
   undo/redo, autosave drafts, browser-side PDF export and print.
-- Automatic pagination in the editor (DOM-measured heights), table splitting at
-  row boundaries, a real page counter, previous/next controls and a page picker
-  in the status bar.
+- Automatic pagination in the editor (DOM-measured heights), paragraph splitting
+  at line boundaries, table splitting at row boundaries, a real page counter,
+  previous/next controls and a page picker in the status bar.
 - Zoom presets (50–200%) with fit-page and fit-width modes.
 
 ## Current capabilities

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addParagraph, createDocument, type TableBlock } from "@udf-js/core";
-import { paginateBlocks, pageContentHeight } from "./pagination.js";
+import { addParagraph, createDocument, type ParagraphBlock, type TableBlock } from "@udf-js/core";
+import { paginateBlocks, pageContentHeight, paragraphTextLength } from "./pagination.js";
 
 function contentWidth(document: ReturnType<typeof createDocument>): number {
   return document.page.width - document.page.margins.left - document.page.margins.right;
@@ -16,9 +16,23 @@ describe("editor pagination", () => {
     const height = pageContentHeight(document, width, document.page.height);
     const pages = paginateBlocks(document.blocks, height, width, document);
     expect(pages.length).toBeGreaterThan(1);
-    expect(pages.flat().map((slice) => slice.index)).toEqual(
+    expect([...new Set(pages.flat().map((slice) => slice.index))]).toEqual(
       document.blocks.map((_, index) => index)
     );
+  });
+
+  it("splits a long paragraph at line boundaries", () => {
+    const document = createDocument();
+    addParagraph(document, "Uzun metin ".repeat(200));
+    const width = contentWidth(document);
+    const pages = paginateBlocks(document.blocks, 120, width, document);
+    const ranges = pages.flat().flatMap((slice) => slice.paragraphRange ? [slice.paragraphRange] : []);
+    expect(ranges.length).toBeGreaterThan(1);
+    expect(ranges[0]?.start).toBe(0);
+    for (let index = 1; index < ranges.length; index += 1) {
+      expect(ranges[index]?.start).toBe(ranges[index - 1]?.end);
+    }
+    expect(ranges.at(-1)?.end).toBe(paragraphTextLength(document.blocks[0] as ParagraphBlock));
   });
 
   it("starts a new page at an explicit page break", () => {

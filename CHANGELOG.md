@@ -3,6 +3,18 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.3.5 — 2026-12-08
+
+### Paragraf satır bölme
+
+- Uzun paragraflar artık **satır bazında** sayfalara bölünür; devam parçaları
+  düzenlenebilir kalır.
+- Bir parça üzerindeki düzenleme, orijinal paragrafın ilgili metin aralığına
+  geri yazılır; odak kaybında sayfalama yenilenir.
+- Son parça dışındaki parçalarda son satır iki yana yaslanır; ilk satır girintisi
+  yalnızca ilk parçada uygulanır.
+- Aynı uzun paragraf editörde ve PDF’te 2 sayfaya bölündü (test).
+
 ## 0.3.4 — 2026-12-08
 
 ### Tablo satırı bölme ve ölçümlü sayfalama
