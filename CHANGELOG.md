@@ -3,6 +3,18 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.3.6 — 2026-12-08
+
+### Sayfa thumbnail’ları
+
+- Sağdaki **Sayfalar** paneli her sayfanın küçük, statik önizlemesini gösterir.
+- Thumbnail’a tıklayınca o sayfaya gidilir; geçerli sayfa mavi çerçeveyle
+  vurgulanır.
+- Panel dar ekranlarda gizlenir; durum çubuğundaki **Sayfalar / Sayfaları gizle**
+  düğmesiyle açılıp kapatılır.
+- Paragraf ve tablo parçaları, antet/alt bilgi ve görseller thumbnail’da
+  gösterilir.
+
 ## 0.3.5 — 2026-12-08
 
 ### Paragraf satır bölme

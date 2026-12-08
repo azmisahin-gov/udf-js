@@ -33,6 +33,8 @@ import {
   type EditorHistory
 } from "@udf-js/editor-adapter";
 import { parseRunsFromElement } from "./rich-text-dom.js";
+import { sliceRuns, spliceRuns } from "./runs.js";
+import { PageThumbnail } from "./PageThumbnail.js";
 import { paginateBlocks, pageContentHeight, paragraphTextLength, type TableRange } from "./pagination.js";
 
 type Selection =
@@ -132,62 +134,6 @@ function paragraphStyle(block: ParagraphBlock): CSSProperties {
   if (block.spaceBefore !== undefined) style.marginTop = `${block.spaceBefore}pt`;
   if (block.spaceAfter !== undefined) style.marginBottom = `${block.spaceAfter}pt`;
   return style;
-}
-
-function runLength(run: ParagraphRun): number {
-  return run.type === "tab" ? 1 : run.text.length;
-}
-
-function paragraphRunsLength(runs: ParagraphRun[]): number {
-  return runs.reduce((sum, run) => sum + runLength(run), 0);
-}
-
-function sliceRuns(runs: ParagraphRun[], start: number, end: number): ParagraphRun[] {
-  const result: ParagraphRun[] = [];
-  let offset = 0;
-  for (const run of runs) {
-    const length = runLength(run);
-    const runStart = offset;
-    const runEnd = offset + length;
-    offset = runEnd;
-    if (runEnd <= start || runStart >= end) continue;
-    if (run.type === "tab") {
-      result.push({ type: "tab", text: "\t" });
-      continue;
-    }
-    const localStart = Math.max(0, start - runStart);
-    const localEnd = Math.min(length, end - runStart);
-    if (localEnd <= localStart) continue;
-    const text = run.text.slice(localStart, localEnd);
-    if (text) result.push({ ...run, text });
-  }
-  return result;
-}
-
-function mergeRuns(runs: ParagraphRun[]): ParagraphRun[] {
-  const result: ParagraphRun[] = [];
-  for (const run of runs) {
-    if (run.type === "text" && !run.text) continue;
-    const previous = result[result.length - 1];
-    if (
-      run.type === "text" &&
-      previous?.type === "text" &&
-      JSON.stringify(previous.marks ?? {}) === JSON.stringify(run.marks ?? {})
-    ) {
-      previous.text += run.text;
-    } else {
-      result.push(run.type === "text" ? { ...run, marks: run.marks ? { ...run.marks } : undefined } : { ...run });
-    }
-  }
-  return result;
-}
-
-function spliceRuns(runs: ParagraphRun[], start: number, end: number, replacement: ParagraphRun[]): ParagraphRun[] {
-  return mergeRuns([
-    ...sliceRuns(runs, 0, start),
-    ...replacement,
-    ...sliceRuns(runs, end, paragraphRunsLength(runs))
-  ]);
 }
 
 function applyMarks(block: ParagraphBlock, patch: Partial<TextMarks>): void {
@@ -391,6 +337,9 @@ export default function EditorView({
   const measuredRows = useRef<Map<number, Map<number, number>>>(new Map());
   const [measureVersion, setMeasureVersion] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [thumbnailsOpen, setThumbnailsOpen] = useState(
+    () => typeof window !== "undefined" && window.innerWidth >= 1100
+  );
   const [fontsReady, setFontsReady] = useState(false);
   const historyRef = useRef<EditorHistory<UdfDocument> | null>(null);
   if (!historyRef.current) historyRef.current = createEditorHistory<UdfDocument>();
@@ -1665,6 +1614,7 @@ export default function EditorView({
         </div>
       )}
 
+      <div className="editor-main">
       <div
         className="editor-canvas"
         ref={canvasRef}
@@ -1741,6 +1691,23 @@ export default function EditorView({
           </article>
         ))}
       </div>
+      {thumbnailsOpen && (
+        <aside className="thumbnail-rail" aria-label="Sayfa önizlemeleri">
+          <div className="thumbnail-rail-title">Sayfalar</div>
+          {pages.map((pageBlocks, index) => (
+            <PageThumbnail
+              key={index}
+              model={model}
+              pageBlocks={pageBlocks}
+              pageIndex={index}
+              current={currentPage === index + 1}
+              assetUrl={(assetId) => imageDataUrl(model, assetId)}
+              onSelect={() => pageRefs.current[index]?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            />
+          ))}
+        </aside>
+      )}
+      </div>
       <div className="editor-statusbar">
         <span>UDF {model.formatId} · {fileName}</span>
         <span className="page-nav" aria-label="Sayfa gezinme">
@@ -1770,6 +1737,9 @@ export default function EditorView({
             ›
           </button>
         </span>
+        <button type="button" className="thumb-toggle" onClick={() => setThumbnailsOpen((value) => !value)}>
+          {thumbnailsOpen ? "Sayfaları gizle" : "Sayfalar"}
+        </button>
         <span>{counts.words} kelime · {counts.characters} karakter</span>
         <span>{Math.round(zoom * 100)}%</span>
         {issues.length > 0 && (

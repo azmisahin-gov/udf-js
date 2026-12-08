@@ -76,7 +76,9 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   (`rowSpan` grupları korunur); elle `pageBreak` korunur. Paragraf parçaları
   düzenlenebilir; düzenleme orijinal metin aralığına geri yazılır ve odak
   kaybında sayfalama yenilenir. Durum çubuğunda “Sayfa X / Y”, önceki/sonraki
-  düğmeleri ve sayfa seçme listesi vardır.
+  düğmeleri ve sayfa seçme listesi vardır. Sağdaki **Sayfalar** paneli statik
+  sayfa thumbnail’ları gösterir; thumbnail’a tıklayınca o sayfaya gidilir.
+  Panel dar ekranlarda gizlenir ve durum çubuğundan açılıp kapatılabilir.
 - **Şablon** doğrudan modelden resmî yazı iskeleti açar; UDF turu yoktur.
 - Açılan gerçek dosyalardaki dönüşüm uyarıları durum çubuğunda **“N uyarı”**
   olarak gösterilir.

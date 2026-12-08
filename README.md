@@ -27,7 +27,7 @@ version on focus and every 30 minutes; when one is ready the editor shows
   undo/redo, autosave drafts, browser-side PDF export and print.
 - Automatic pagination in the editor (DOM-measured heights), paragraph splitting
   at line boundaries, table splitting at row boundaries, a real page counter,
-  previous/next controls and a page picker in the status bar.
+  previous/next controls, a page picker and a page-thumbnail panel.
 - Zoom presets (50–200%) with fit-page and fit-width modes.
 
 ## Current capabilities
