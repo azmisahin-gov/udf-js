@@ -198,7 +198,34 @@ function detectImageMediaType(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
-function serializePageFormat(document: UdfDocument): string {
+function serializeBackground(
+  document: UdfDocument,
+  assets: Map<string, UdfDocument["assets"][number]>
+): string {
+  const background = document.background;
+  if (!background) return "";
+  const asset = assets.get(background.assetId);
+  if (!asset) fail("Background image asset was not found", "background.assetId");
+  if (!detectImageMediaType(asset.data)) {
+    fail("Only PNG, JPEG and GIF background images can be embedded", "background.assetId");
+  }
+  const attributes = ['bgImageData="' + encodeBase64(asset.data) + '"'];
+  const margin = (name: string, value: number | undefined, path: string): void => {
+    if (value === undefined) return;
+    attributes.push(name + '="' + formatNumber(value, path, 0, 720) + '"');
+  };
+  margin("bgImageLeftMargin", background.leftMargin, "background.leftMargin");
+  margin("bgImageUpMargin", background.topMargin, "background.topMargin");
+  // UDF spells this attribute "Rigt"; keep the observed spelling for compatibility.
+  margin("bgImageRigtMargin", background.rightMargin, "background.rightMargin");
+  margin("bgImageBottomMargin", background.bottomMargin, "background.bottomMargin");
+  return "<bgImage " + attributes.join(" ") + " />";
+}
+
+function serializePageFormat(
+  document: UdfDocument,
+  assets: Map<string, UdfDocument["assets"][number]>
+): string {
   const page = document.page;
   if (page.unit !== "pt") fail("Only point-based page settings are supported", "page.unit");
   if (page.media.toUpperCase() !== "A4") fail("Only A4 page size is currently mapped to a UDF mediaSizeName", "page.media");
@@ -218,9 +245,9 @@ function serializePageFormat(document: UdfDocument): string {
     'bottomMargin="' + formatNumber(margins.bottom, "page.margins.bottom", 0, 360) + '"',
     'paperOrientation="' + (page.orientation === "landscape" ? "0" : "1") + '"',
     'headerFOffset="' + formatNumber(page.headerOffset ?? 20, "page.headerOffset", 0, 360) + '"',
-    'footerFOffset="' + formatNumber(page.footerOffset ?? 20, "page.footerOffset", 0, 360) + '"'
+    'footerFOffset="' + formatNumber(page.footerOffset ?? 35.4, "page.footerOffset", 0, 360) + '"'
   ];
-  return "<properties><pageFormat " + attrs.join(" ") + " /></properties>";
+  return "<properties><pageFormat " + attrs.join(" ") + " />" + serializeBackground(document, assets) + "</properties>";
 }
 
 function serializeStyles(document: UdfDocument, resolver: string): string {
@@ -352,7 +379,8 @@ function serializeParagraph(
   if (leftIndent !== undefined) attributes.push('LeftIndent="' + formatNumber(leftIndent, path + ".leftIndent", -720, 720, indentDecimals) + '"');
   if (rightIndent !== undefined) attributes.push('RightIndent="' + formatNumber(rightIndent, path + ".rightIndent", -720, 720, indentDecimals) + '"');
   if (block.firstLineIndent !== undefined) attributes.push('FirstLineIndent="' + formatNumber(block.firstLineIndent, path + ".firstLineIndent", -720, 720) + '"');
-  if (block.lineSpacing !== undefined) attributes.push('LineSpacing="' + formatNumber(block.lineSpacing, path + ".lineSpacing", -0.9, 3) + '"');
+  // UDF stores line spacing as an increment over single spacing (1.08 -> 0.08).
+  if (block.lineSpacing !== undefined) attributes.push('LineSpacing="' + formatNumber(block.lineSpacing - 1, path + ".lineSpacing", -0.9, 3) + '"');
   if (block.spaceBefore !== undefined) attributes.push('SpaceAbove="' + formatNumber(block.spaceBefore, path + ".spaceBefore", 0, 720) + '"');
   if (block.spaceAfter !== undefined) attributes.push('SpaceBelow="' + formatNumber(block.spaceAfter, path + ".spaceAfter", 0, 720) + '"');
   if (block.tabStops?.length) {
@@ -557,7 +585,7 @@ export function serializeUdfXml(document: UdfDocument, options: UdfWriterOptions
     XML_DECLARATION,
     '<template format_id="' + escapeXmlAttribute(formatId) + '" >',
     "<content><![CDATA[" + escapeCdata(pool.value) + "]]></content>",
-    serializePageFormat(document),
+    serializePageFormat(document, assets),
     '<elements resolver="' + resolver + '" >' + headerXml + body + footerXml + "</elements>",
     serializeStyles(document, resolver),
     "</template>"

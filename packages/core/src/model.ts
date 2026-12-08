@@ -158,6 +158,15 @@ export interface DocumentAsset {
   fileName?: string;
 }
 
+/** Page-level letterhead/background image, drawn behind the body on every page. */
+export interface PageBackground {
+  assetId: string;
+  leftMargin?: number;
+  topMargin?: number;
+  rightMargin?: number;
+  bottomMargin?: number;
+}
+
 export interface PreservedXmlExtension {
   xml: string;
   location?: string;
@@ -175,6 +184,8 @@ export interface UdfDocument {
   footerAttributes: PageSectionAttributes;
   styles: StyleDefinition[];
   assets: DocumentAsset[];
+  /** Optional letterhead/background image from <properties><bgImage>. */
+  background?: PageBackground;
   extensions: PreservedXmlExtension[];
 }
 

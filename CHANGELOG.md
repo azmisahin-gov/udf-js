@@ -3,6 +3,26 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.3.1 — 2026-12-08
+
+### Gerçek UDF uyumu ve büyük belgeler
+
+- ZIP sınırı 25 MB'tan 200 MB sıkıştırılmış / 500 MB açılmışa, tek görsel
+  sınırı 6 MB'tan 96 MB'a yükseltildi.
+- `LineSpacing` artık UDF birimine göre çözülür (`0.08` → 1.08); eski davranış
+  gerçek belgelerde satırları üst üste bindiriyordu.
+- `Hanging` (asılı girinti) modele aktarılır.
+- `properties/bgImage` antet/arka plan görseli modele, editör önizlemesine ve
+  PDF çıktısına eklendi.
+- Sayfa numarası `pageNumber-spec` bitleri çözülür (orta/sağ hizalama, toplam
+  sayfa, ayırıcı); üst/alt bilgi `headerFOffset`/`footerFOffset` ve
+  `startPage`/`stopPage` değerlerine göre yerleştirilir.
+- GIF/BMP/WebP görseller tarayıcıda PNG'ye çevrilerek PDF'e gömülür.
+- Ondalıklı `Alignment` / `paperOrientation`, named/rgba renkler ve sayfa sonu
+  içindeki paragraflar desteklenir.
+- Yedek font Latin, Yunan, Kiril ve yaygın sembolleri kapsayacak şekilde
+  genişletildi.
+
 ## 0.3.0 — 2026-12-07
 
 ### Tarayıcı içi PDF dışa aktarma

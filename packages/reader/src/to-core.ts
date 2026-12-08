@@ -50,7 +50,7 @@ export interface UdfConversionResult {
 }
 
 const MM_TO_PT = 72 / 25.4;
-const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 96 * 1024 * 1024;
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 function base64ToBytes(value: string): Uint8Array {
@@ -73,13 +73,19 @@ function base64ToBytes(value: string): Uint8Array {
   return new Uint8Array(output);
 }
 
-function imageAsset(
-  image: UdfPreviewImage,
+interface DecodedImageAsset {
+  id: string;
+  mediaType: string;
+  data: Uint8Array;
+}
+
+function decodeImageAsset(
+  dataUrl: string | undefined,
   assets: DocumentAsset[],
   issues: UdfConversionIssue[],
   path: string
-): DocumentBlock | undefined {
-  if (!image.dataUrl) {
+): DecodedImageAsset | undefined {
+  if (!dataUrl) {
     issues.push({
       code: "IMAGE_DATA_UNAVAILABLE",
       severity: "warning",
@@ -89,7 +95,7 @@ function imageAsset(
     return undefined;
   }
 
-  const match = /^data:(image\/(?:png|jpeg|gif));base64,([A-Za-z0-9+/]+={0,2})$/u.exec(image.dataUrl);
+  const match = /^data:(image\/(?:png|jpeg|gif));base64,([A-Za-z0-9+/]+={0,2})$/u.exec(dataUrl);
   if (!match) {
     issues.push({
       code: "IMAGE_DATA_URI_UNSUPPORTED",
@@ -119,7 +125,7 @@ function imageAsset(
       code: "IMAGE_TOO_LARGE",
       severity: "warning",
       path,
-      message: "Görsel 6 MiB dönüştürme sınırını aşıyor; görsel kaynak dosyada korunur."
+      message: "Görsel " + Math.round(MAX_IMAGE_BYTES / (1024 * 1024)) + " MiB dönüştürme sınırını aşıyor; görsel kaynak dosyada korunur."
     });
     return undefined;
   }
@@ -161,9 +167,20 @@ function imageAsset(
   const id = "udf-image-" + (assets.length + 1);
   const extension = mediaType === "image/jpeg" ? "jpg" : mediaType.slice("image/".length);
   assets.push({ id, mediaType, data: bytes, fileName: id + "." + extension });
+  return { id, mediaType, data: bytes };
+}
+
+function imageAsset(
+  image: UdfPreviewImage,
+  assets: DocumentAsset[],
+  issues: UdfConversionIssue[],
+  path: string
+): DocumentBlock | undefined {
+  const decoded = decodeImageAsset(image.dataUrl, assets, issues, path);
+  if (!decoded) return undefined;
   return {
     type: "image",
-    assetId: id,
+    assetId: decoded.id,
     alt: image.alt,
     ...(image.widthPt !== undefined ? { width: image.widthPt } : {}),
     ...(image.heightPt !== undefined ? { height: image.heightPt } : {})
@@ -201,6 +218,17 @@ function paragraphListAttributes(paragraph: UdfPreviewParagraph): Partial<Paragr
   };
 }
 
+function paragraphIndentAttributes(paragraph: UdfPreviewParagraph): Partial<ParagraphBlock> {
+  const hanging = paragraph.hangingPt ?? 0;
+  const leftIndent = (paragraph.leftIndentPt ?? 0) + hanging;
+  const firstLineIndent = (paragraph.firstLineIndentPt ?? 0) - hanging;
+  return {
+    ...(leftIndent !== 0 ? { leftIndent } : {}),
+    ...(paragraph.rightIndentPt !== undefined ? { rightIndent: paragraph.rightIndentPt } : {}),
+    ...(firstLineIndent !== 0 ? { firstLineIndent } : {})
+  };
+}
+
 function mapParagraph(
   paragraph: UdfPreviewParagraph,
   assets: DocumentAsset[],
@@ -217,9 +245,7 @@ function mapParagraph(
         type: "paragraph",
         runs: textRuns,
         ...(paragraph.alignment ? { alignment: paragraph.alignment } : {}),
-        ...(paragraph.leftIndentPt !== undefined ? { leftIndent: paragraph.leftIndentPt } : {}),
-        ...(paragraph.rightIndentPt !== undefined ? { rightIndent: paragraph.rightIndentPt } : {}),
-        ...(paragraph.firstLineIndentPt !== undefined ? { firstLineIndent: paragraph.firstLineIndentPt } : {}),
+        ...paragraphIndentAttributes(paragraph),
         ...(paragraph.lineSpacing !== undefined ? { lineSpacing: paragraph.lineSpacing } : {}),
         ...(paragraph.spaceBeforePt !== undefined ? { spaceBefore: paragraph.spaceBeforePt } : {}),
         ...(paragraph.spaceAfterPt !== undefined ? { spaceAfter: paragraph.spaceAfterPt } : {}),
@@ -274,9 +300,7 @@ function mapParagraph(
       type: "paragraph",
       runs: [],
       ...(paragraph.alignment ? { alignment: paragraph.alignment } : {}),
-      ...(paragraph.leftIndentPt !== undefined ? { leftIndent: paragraph.leftIndentPt } : {}),
-      ...(paragraph.rightIndentPt !== undefined ? { rightIndent: paragraph.rightIndentPt } : {}),
-      ...(paragraph.firstLineIndentPt !== undefined ? { firstLineIndent: paragraph.firstLineIndentPt } : {}),
+      ...paragraphIndentAttributes(paragraph),
       ...(paragraph.lineSpacing !== undefined ? { lineSpacing: paragraph.lineSpacing } : {}),
       ...(paragraph.spaceBeforePt !== undefined ? { spaceBefore: paragraph.spaceBeforePt } : {}),
       ...(paragraph.spaceAfterPt !== undefined ? { spaceAfter: paragraph.spaceAfterPt } : {}),
@@ -394,7 +418,7 @@ function mapBlocks(
 
 const ALLOWED_CHILDREN: Record<string, ReadonlySet<string>> = {
   template: new Set(["content", "properties", "elements", "styles"]),
-  properties: new Set(["pageFormat"]),
+  properties: new Set(["pageFormat", "bgImage"]),
   elements: new Set(["header", "footer", "paragraph", "table", "image", "page-break"]),
   header: new Set(["paragraph", "table", "image", "page-break"]),
   footer: new Set(["paragraph", "table", "image", "page-break"]),
@@ -412,16 +436,19 @@ const MODELED_ATTRIBUTES: Record<string, ReadonlySet<string>> = {
   pageFormat: new Set([
     "mediaSizeName", "paperOrientation", "topMargin", "rightMargin", "bottomMargin", "leftMargin", "headerFOffset", "footerFOffset"
   ]),
+  bgImage: new Set([
+    "bgImageData", "bgImageLeftMargin", "bgImageUpMargin", "bgImageRigtMargin", "bgImageBottomMargin"
+  ]),
   elements: new Set(["resolver"]),
   header: new Set([    "startPage", "stopPage", "pageNumber-spec", "pageNumber-color", "pageNumber-fontFace", "pageNumber-fontSize",
-    "pageNumber-fontBold", "pageNumber-fontItalic", "pageNumber-foreStr", "pageNumber-afterStr", "pageNumber-pageStartNumStr",
+    "pageNumber-fontBold", "pageNumber-fontItalic", "pageNumber-fontUnderline", "pageNumber-foreStr", "pageNumber-afterStr", "pageNumber-seperator", "pageNumber-pageStartNumStr",
     "color-boundary", "background", "foreground"]),
   footer: new Set([    "startPage", "stopPage", "pageNumber-spec", "pageNumber-color", "pageNumber-fontFace", "pageNumber-fontSize",
-    "pageNumber-fontBold", "pageNumber-fontItalic", "pageNumber-foreStr", "pageNumber-afterStr", "pageNumber-pageStartNumStr",
+    "pageNumber-fontBold", "pageNumber-fontItalic", "pageNumber-fontUnderline", "pageNumber-foreStr", "pageNumber-afterStr", "pageNumber-seperator", "pageNumber-pageStartNumStr",
     "color-boundary", "background", "foreground"]),
   paragraph: new Set([
     "Alignment", "bold", "italic", "underline", "strikethrough", "subscript", "superscript", "family", "size", "foreground", "background",
-    "LeftIndent", "RightIndent", "FirstLineIndent", "LineSpacing", "SpaceAbove", "SpaceBelow", "SpaceBefore", "SpaceAfter", "TabSet",
+    "LeftIndent", "RightIndent", "FirstLineIndent", "Hanging", "LineSpacing", "SpaceAbove", "SpaceBelow", "SpaceBefore", "SpaceAfter", "TabSet",
     "Bulleted", "Numbered", "BulletType", "NumberType", "ListLevel", "ListId", "name", "description"
   ]),
   content: new Set([
@@ -711,6 +738,27 @@ export function convertUdfToDocument(
     if (pageIndex < preview.pages.length - 1) blocks.push({ type: "pageBreak" });
   });
 
+  let background: import("@udf-js/core").PageBackground | undefined;
+  if (preview.background) {
+    const decoded = decodeImageAsset(preview.background.dataUrl, assets, issues, "/template/properties/bgImage");
+    if (decoded) {
+      background = {
+        assetId: decoded.id,
+        ...(preview.background.leftMarginPt !== undefined ? { leftMargin: preview.background.leftMarginPt } : {}),
+        ...(preview.background.topMarginPt !== undefined ? { topMargin: preview.background.topMarginPt } : {}),
+        ...(preview.background.rightMarginPt !== undefined ? { rightMargin: preview.background.rightMarginPt } : {}),
+        ...(preview.background.bottomMarginPt !== undefined ? { bottomMargin: preview.background.bottomMarginPt } : {})
+      };
+    } else {
+      issues.push({
+        code: "BACKGROUND_IMAGE_UNAVAILABLE",
+        severity: "warning",
+        path: "/template/properties/bgImage",
+        message: "Sayfa arka plan görseli çözümlenemedi; kaynak XML'de korunur ancak PDF çıktısına aktarılamaz."
+      });
+    }
+  }
+
   const width = preview.pageGeometry.widthMm * MM_TO_PT;
   const height = preview.pageGeometry.heightMm * MM_TO_PT;
   const document: UdfDocument = {
@@ -732,6 +780,7 @@ export function convertUdfToDocument(
     footerAttributes,
     styles,
     assets,
+    ...(background ? { background } : {}),
     extensions: []
   };
 

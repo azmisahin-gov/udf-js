@@ -120,7 +120,9 @@ function inspectZipDirectory(
 
     totalUncompressed += uncompressedSize;
     if (totalUncompressed > maxUncompressedBytes) {
-      throw new RangeError("Uncompressed container exceeds the " + maxUncompressedBytes + " byte limit.");
+      throw new RangeError(
+        "Uncompressed container exceeds the " + Math.round(maxUncompressedBytes / (1024 * 1024)) + " MB limit."
+      );
     }
 
     entries.push({ path, compressedSize, uncompressedSize, localHeaderOffset });
@@ -135,12 +137,16 @@ export function readZipContainer(
   input: Uint8Array,
   options: ReadContainerOptions = {}
 ): ContainerEntries {
-  const maxCompressedBytes = options.maxCompressedBytes ?? 25 * 1024 * 1024;
-  const maxUncompressedBytes = options.maxUncompressedBytes ?? 100 * 1024 * 1024;
-  const maxEntries = options.maxEntries ?? 10_000;
+  // Real UDF reports can embed many scanned pages. Keep a bounded but practical
+  // cap instead of rejecting ordinary 25–100 MB files.
+  const maxCompressedBytes = options.maxCompressedBytes ?? 200 * 1024 * 1024;
+  const maxUncompressedBytes = options.maxUncompressedBytes ?? 500 * 1024 * 1024;
+  const maxEntries = options.maxEntries ?? 20_000;
 
   if (input.byteLength > maxCompressedBytes) {
-    throw new RangeError("Compressed container exceeds the " + maxCompressedBytes + " byte limit.");
+    throw new RangeError(
+      "Compressed container exceeds the " + Math.round(maxCompressedBytes / (1024 * 1024)) + " MB limit."
+    );
   }
 
   const declaredEntries = inspectZipDirectory(input, maxUncompressedBytes, maxEntries);

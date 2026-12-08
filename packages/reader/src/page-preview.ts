@@ -49,6 +49,8 @@ export interface UdfPreviewParagraph {
   leftIndentPt?: number;
   rightIndentPt?: number;
   firstLineIndentPt?: number;
+  /** UDF Hanging value: continuation lines are indented by this amount. */
+  hangingPt?: number;
   lineSpacing?: number;
   spaceBeforePt?: number;
   spaceAfterPt?: number;
@@ -108,6 +110,14 @@ export interface UdfPreviewPage {
   blocks: UdfPreviewBlock[];
 }
 
+export interface UdfPreviewBackground {
+  dataUrl?: string;
+  leftMarginPt?: number;
+  topMarginPt?: number;
+  rightMarginPt?: number;
+  bottomMarginPt?: number;
+}
+
 export interface UdfPageGeometry {
   sizeLabel: string;
   widthMm: number;
@@ -127,6 +137,8 @@ export interface UdfPagePreview {
   defaultMarks: UdfPreviewMarks;
   /** Raw pageFormat values, preserved alongside the preview interpretation. */
   pageFormat: Readonly<Record<string, string>>;
+  /** Letterhead/background image declared under properties/bgImage. */
+  background?: UdfPreviewBackground;
   pageGeometry: UdfPageGeometry;
   offsetUnit: UdfOffsetUnit;
   warnings: string[];
@@ -137,12 +149,13 @@ export interface UdfPagePreviewOptions {
   offsetUnit?: UdfOffsetUnit;
 }
 
-const MAX_INLINE_IMAGE_BASE64 = 8 * 1024 * 1024;
+const MAX_INLINE_IMAGE_BASE64 = 128 * 1024 * 1024;
 const SAFE_COLOR = /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|black|white|red|green|blue|gray|grey|yellow|navy|teal|maroon|purple|silver)$/iu;
 const SAFE_FONT_FAMILY = /^[\p{L}\p{N} _,-]{1,80}$/u;
 
 function enabled(value: string | undefined): boolean {
-  return /^(?:true|1|yes)$/iu.test(value ?? "");
+  const normalized = (value ?? "").trim().split(".")[0];
+  return /^(?:true|1|yes)$/iu.test(normalized);
 }
 
 function safeColor(value: string | undefined): string | undefined {
@@ -238,7 +251,11 @@ function compactBase64(value: string): string {
 }
 
 function imageDataUrl(element: XmlElement, warnings: Set<string>): string | undefined {
-  const value = element.attributes.imageData?.trim();
+  return imageDataUrlFrom(element.attributes.imageData, warnings);
+}
+
+function imageDataUrlFrom(rawValue: string | undefined, warnings: Set<string>): string | undefined {
+  const value = rawValue?.trim();
   if (!value) return undefined;
 
   const known = [
@@ -444,7 +461,7 @@ function finiteAttribute(
 }
 
 function parseAlignment(value: string | undefined): UdfPreviewAlignment | undefined {
-  switch (value) {
+  switch ((value ?? "").trim().split(".")[0]) {
     case "0": return "left";
     case "1": return "center";
     case "2": return "right";
@@ -463,7 +480,9 @@ function parseParagraph(
   const marks = mergeMarks(defaultMarks, element.attributes);
   const runs = getXmlChildren(element).flatMap((child) => collectInlines(child, pool, warnings, marks));
   const alignmentCode = element.attributes.Alignment;
-  const lineSpacing = finiteAttribute(element.attributes, ["LineSpacing"], -0.9, 3);
+  // UDF stores LineSpacing as an increment over single spacing (0.08 -> 1.08).
+  const rawLineSpacing = finiteAttribute(element.attributes, ["LineSpacing"], -0.9, 3);
+  const lineSpacing = rawLineSpacing === undefined ? undefined : 1 + rawLineSpacing;
   return {
     type: "paragraph",
     runs,
@@ -472,6 +491,7 @@ function parseParagraph(
     leftIndentPt: finiteAttribute(element.attributes, ["LeftIndent"]),
     rightIndentPt: finiteAttribute(element.attributes, ["RightIndent"]),
     firstLineIndentPt: finiteAttribute(element.attributes, ["FirstLineIndent"]),
+    hangingPt: finiteAttribute(element.attributes, ["Hanging"], 0, 720),
     lineSpacing,
     spaceBeforePt: finiteAttribute(element.attributes, ["SpaceAbove", "SpaceBefore"], 0, 720),
     spaceAfterPt: finiteAttribute(element.attributes, ["SpaceBelow", "SpaceAfter"], 0, 720),
@@ -590,9 +610,12 @@ function parseBlocks(
       case "image":
         blocks.push(parseImage(element, warnings));
         break;
-      case "page-break":
+      case "page-break": {
         blocks.push({ type: "pageBreak" });
+        // UYAP wraps an editable paragraph inside the page-break node.
+        blocks.push(...parseBlocks(element, pool, warnings, defaultMarks, listState).filter(blockHasContent));
         break;
+      }
       case "content":
       case "space":
       case "tab": {
@@ -623,17 +646,18 @@ function createPageGeometry(
   warnings: Set<string>
 ): UdfPageGeometry {
   const rawSize = pageFormat.mediaSizeName?.trim() ?? "";
-  const isA4 = rawSize.toUpperCase() === "A4" || rawSize === "1";
+  const isA4 = rawSize.toUpperCase() === "A4" || Number.parseFloat(rawSize) === 1;
   const sizeLabel = isA4 ? "A4" : rawSize || "A4 (yaklaşık varsayılan)";
   let widthMm = 210;
   let heightMm = 297;
   let usedFallback = !isA4;
 
   const rawOrientation = pageFormat.paperOrientation?.trim();
+  const orientationCode = rawOrientation?.toLowerCase().split(".")[0];
   let orientation: "portrait" | "landscape" = "portrait";
-  if (rawOrientation === "0" || rawOrientation?.toLowerCase() === "landscape") {
+  if (orientationCode === "0" || rawOrientation?.toLowerCase() === "landscape") {
     orientation = "landscape";
-  } else if (rawOrientation === "1" || rawOrientation?.toLowerCase() === "portrait") {
+  } else if (orientationCode === "1" || rawOrientation?.toLowerCase() === "portrait") {
     orientation = "portrait";
   } else if (rawOrientation !== undefined) {
     warnings.add("paperOrientation değeri tanınmadı; önizleme dikey A4 varsayılanını kullanıyor.");
@@ -727,15 +751,24 @@ export function extractUdfPagePreview(
   );
   // Page-number fields are preserved as opaque footer attributes; the preview
   // intentionally does not calculate them.
-  if (properties && getXmlChild(properties, "bgImage")) {
-    warnings.add("A page background image was found but is not drawn in the visual preview.");
-  }
-
+  const backgroundElement = properties ? getXmlChild(properties, "bgImage") : undefined;
+  const background: UdfPreviewBackground | undefined = backgroundElement
+    ? {
+        dataUrl: imageDataUrlFrom(backgroundElement.attributes.bgImageData, warnings),
+        leftMarginPt: finiteAttribute(backgroundElement.attributes, ["bgImageLeftMargin"], 0, 720),
+        topMarginPt: finiteAttribute(backgroundElement.attributes, ["bgImageUpMargin"], 0, 720),
+        rightMarginPt: finiteAttribute(backgroundElement.attributes, ["bgImageRigtMargin"], 0, 720),
+        bottomMarginPt: finiteAttribute(backgroundElement.attributes, ["bgImageBottomMargin"], 0, 720)
+      }
+    : undefined;
   const pages: UdfPreviewPage[] = [{ blocks: [] }];
   for (const element of getXmlChildren(elements)) {
     if (element.name === "header" || element.name === "footer") continue;
     if (element.name === "page-break") {
       pages.push({ blocks: [] });
+      pages[pages.length - 1]!.blocks.push(
+        ...parseBlocks(element, pool, warnings, defaultMarks, listState).filter(blockHasContent)
+      );
       continue;
     }
     pages[pages.length - 1]!.blocks.push(...parseBlocks({ ...elements, children: [element] }, pool, warnings, defaultMarks, listState));
@@ -757,7 +790,28 @@ export function extractUdfPagePreview(
     warnings.add("UTF-16 offset compatibility mode is active while the text pool contains supplementary characters; verify the preview ranges.");
   }
 
-  return { pages, header, footer, headerAttributes, footerAttributes, defaultMarks, pageFormat, pageGeometry, offsetUnit, warnings: [...warnings] };
+  return {
+    pages,
+    header,
+    footer,
+    headerAttributes,
+    footerAttributes,
+    defaultMarks,
+    pageFormat,
+    ...(background ? { background } : {}),
+    pageGeometry,
+    offsetUnit,
+    warnings: [...warnings]
+  };
+}
+
+function blockHasContent(block: UdfPreviewBlock): boolean {
+  if (block.type === "paragraph") {
+    return block.runs.some((run) =>
+      run.type === "image" || (run.type === "text" && run.text.trim().length > 0)
+    );
+  }
+  return block.type !== "pageBreak";
 }
 
 function hasUnknownAlignment(blocks: UdfPreviewBlock[]): boolean {

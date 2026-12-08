@@ -46,8 +46,9 @@ and a ToUnicode map:
 
 - `Liberation Serif` (metric-compatible with Times New Roman)
 - `Liberation Sans` (metric-compatible with Arial)
-- `Fallback.ttf`, a small DejaVu Sans subset for glyphs missing from Liberation
-  (for example `₺`, arrows and mathematical symbols)
+- `Fallback.ttf`, a DejaVu Sans subset for glyphs missing from Liberation
+  (for example `₺`, Greek, Cyrillic, arrows, box drawing and mathematical
+  symbols)
 
 Fonts are subset again by `pdf-lib` during embedding, so only the used glyphs
 end up in the file. Characters missing from every embedded face become `?`.
@@ -64,20 +65,40 @@ end up in the file. Characters missing from every embedded face become `?`.
   per-edge borders (`solid`, `dashed`, `dotted`, `double`), vertical alignment,
   `colSpan`, `rowSpan` and nested tables.
 - Images are embedded from `DocumentAsset` PNG/JPEG bytes. Missing dimensions
-  are derived from the intrinsic size at 72 dpi.
-- Header and footer blocks repeat on every page. `pageNumber-*` attributes
-  produce a page number; `pageNumber-pageStartNumStr` sets the starting value.
+  are derived from the intrinsic size at 72 dpi. In the browser, GIF/BMP/WebP
+  assets are rasterized to PNG first; Node falls back to a text placeholder.
+- `document.background` (UDF `properties/bgImage`) is drawn behind the body on
+  every page, using `bgImage*Margin` offsets.
+- Header and footer blocks use `headerFOffset` / `footerFOffset` for their
+  position. `startPage` / `stopPage` attributes select first-page-only,
+  rest-of-document or numeric page ranges.
+- `pageNumber-spec` bits are decoded: bit 32 centres, bit 64 right-aligns,
+  bit 2048 appends the total page count with `pageNumber-seperator`.
+  `pageNumber-pageStartNumStr` sets the starting value.
 - Explicit `pageBreak` blocks start a new page; long paragraphs and table rows
   paginate automatically.
+- `LineSpacing` is treated as a UDF increment over single spacing (0.08 -> 1.08),
+  matching the reader/writer conversion. `Hanging` is folded into the model's
+  left/first-line indents.
+
+## Limits
+
+- Compressed UDF container: 200 MB.
+- Expanded container: 500 MB.
+- Single embedded image: 96 MB.
 
 ## Limitations
 
-- The `pageNumber-spec` value is still opaque. Page numbers are centred and the
-  total-page count is not inferred from the spec.
 - A table header row is not repeated automatically after a page break.
 - A `rowSpan` cell that crosses a page boundary is not split; it can overflow
   the page.
-- GIF and SVG assets are not embedded; a text placeholder is written instead.
+- Inline images are split out of their paragraph by the reader, so their exact
+  inline position is approximated.
+- Multiple header/footer sections are combined into one model section; their
+  separate page ranges are not represented.
+- Unknown XML elements, shapes and text boxes that the core model cannot
+  represent are not drawn.
+- SVG assets are not embedded; a text placeholder is written instead.
 - There is no Turkish hyphenation, so justified lines may have wide gaps.
 - Mixed page orientation and per-section page settings are not supported by the
   model yet.

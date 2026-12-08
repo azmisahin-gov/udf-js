@@ -103,6 +103,8 @@ interface LayoutContext {
   paginate: boolean;
   bodyTop: number;
   bodyBottom: number;
+  pageIndex: number;
+  boundsForPage: (pageIndex: number) => { top: number; bottom: number };
   addPage: () => Op[];
   numberCounters: Map<string, number>;
   lastListKey: string | null;
@@ -168,12 +170,34 @@ function segmentText(text: string, primary: PDFFont, fallback: PDFFont | null): 
   return segments;
 }
 
+const NAMED_COLORS: Record<string, RGB> = {
+  black: rgb(0, 0, 0),
+  white: rgb(1, 1, 1),
+  red: rgb(1, 0, 0),
+  green: rgb(0, 128 / 255, 0),
+  blue: rgb(0, 0, 1),
+  gray: rgb(128 / 255, 128 / 255, 128 / 255),
+  grey: rgb(128 / 255, 128 / 255, 128 / 255),
+  yellow: rgb(1, 1, 0),
+  navy: rgb(0, 0, 128 / 255),
+  teal: rgb(0, 128 / 255, 128 / 255),
+  maroon: rgb(128 / 255, 0, 0),
+  purple: rgb(128 / 255, 0, 128 / 255),
+  silver: rgb(192 / 255, 192 / 255, 192 / 255)
+};
+
 export function hexToRgb(value: string | undefined): RGB | undefined {
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   if (/^-?\d+$/.test(trimmed)) {
     const numeric = Number(trimmed) >>> 0;
     return rgb(((numeric >>> 16) & 0xff) / 255, ((numeric >>> 8) & 0xff) / 255, (numeric & 0xff) / 255);
+  }
+  const named = NAMED_COLORS[trimmed.toLowerCase()];
+  if (named) return named;
+  const rgba = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/iu.exec(trimmed);
+  if (rgba) {
+    return rgb(Number(rgba[1]) / 255, Number(rgba[2]) / 255, Number(rgba[3]) / 255);
   }
   let hex = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
   if (hex.length === 3) hex = hex.split("").map((part) => part + part).join("");
@@ -384,7 +408,13 @@ function addRect(
 function newPage(ctx: LayoutContext): void {
   if (!ctx.paginate) return;
   ctx.ops = ctx.addPage();
-  ctx.y = ctx.bodyTop;
+  ctx.pageIndex += 1;
+  const bounds = ctx.boundsForPage(ctx.pageIndex);
+  ctx.bodyTop = bounds.top;
+  ctx.bodyBottom = bounds.bottom;
+  ctx.top = bounds.top;
+  ctx.bottom = bounds.bottom;
+  ctx.y = bounds.top;
 }
 
 function ensureSpace(ctx: LayoutContext, height: number): void {
@@ -797,21 +827,32 @@ function layoutBlocks(blocks: DocumentBlock[], ctx: LayoutContext): void {
   }
 }
 
-function pageNumberBlock(attributes: PageSectionAttributes, pageNumber: number): ParagraphBlock | null {
+function pageNumberBits(attributes: PageSectionAttributes): number {
+  const match = /(\d+)(?:\.\d+)?\s*$/u.exec(attributes["pageNumber-spec"] ?? "");
+  return match ? Number(match[1]) : 0;
+}
+
+function pageNumberBlock(attributes: PageSectionAttributes, pageNumber: number, totalPages: number): ParagraphBlock | null {
   if (!attributes["pageNumber-spec"]) return null;
+  const bits = pageNumberBits(attributes);
   const before = attributes["pageNumber-foreStr"] ?? "";
   const after = attributes["pageNumber-afterStr"] ?? "";
-  const text = `${before}${pageNumber}${after}`;
+  const separator = attributes["pageNumber-seperator"] ?? "/";
+  const text = bits & 2048
+    ? `${before}${pageNumber}${separator}${totalPages}${after}`
+    : `${before}${pageNumber}${after}`;
   if (!text) return null;
   const marks: TextMarks = {
     fontFamily: attributes["pageNumber-fontFace"] ?? "Arial",
     fontSize: Number(attributes["pageNumber-fontSize"]) || 10,
-    bold: attributes["pageNumber-fontBold"] === "true",
-    italic: attributes["pageNumber-fontItalic"] === "true"
+    bold: /^(?:true|1)$/iu.test(attributes["pageNumber-fontBold"] ?? ""),
+    italic: /^(?:true|1)$/iu.test(attributes["pageNumber-fontItalic"] ?? ""),
+    underline: /^(?:true|1)$/iu.test(attributes["pageNumber-fontUnderline"] ?? "")
   };
   const color = attributes["pageNumber-color"];
   if (color !== undefined) marks.color = color;
-  return { type: "paragraph", alignment: "center", runs: [{ type: "text", text, marks }] };
+  const alignment: TextAlignment = bits & 64 ? "right" : bits & 32 ? "center" : "left";
+  return { type: "paragraph", alignment, runs: [{ type: "text", text, marks }] };
 }
 
 function pageStartNumber(document: UdfDocument): number {
@@ -820,9 +861,30 @@ function pageStartNumber(document: UdfDocument): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
 
-function sectionBlocks(blocks: DocumentBlock[], attributes: PageSectionAttributes, pageNumber: number): DocumentBlock[] {
-  const number = pageNumberBlock(attributes, pageNumber);
+function sectionBlocks(
+  blocks: DocumentBlock[],
+  attributes: PageSectionAttributes,
+  pageNumber: number,
+  totalPages: number
+): DocumentBlock[] {
+  const number = pageNumberBlock(attributes, pageNumber, totalPages);
   return number ? [...blocks, number] : [...blocks];
+}
+
+function positivePage(value: string | undefined): number | undefined {
+  const parsed = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function sectionApplies(attributes: PageSectionAttributes, pageIndex: number): boolean {
+  const page = pageIndex + 1;
+  const start = positivePage(attributes.startPage);
+  const stop = positivePage(attributes.stopPage);
+  if (stop === 1 && start === undefined) return page === 1;
+  if (start === 2 && stop === undefined) return page >= 2;
+  if (start !== undefined && page < start) return false;
+  if (stop !== undefined && page > stop) return false;
+  return true;
 }
 
 async function embedFonts(pdf: PDFDocument, set: PdfFontSet): Promise<Fonts> {
@@ -847,13 +909,53 @@ async function embedFonts(pdf: PDFDocument, set: PdfFontSet): Promise<Fonts> {
   };
 }
 
+async function rasterizeToPng(data: Uint8Array, mediaType: string): Promise<Uint8Array | null> {
+  if (typeof createImageBitmap !== "function") return null;
+  try {
+    const part = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+    const bitmap = await createImageBitmap(new Blob([part], { type: mediaType || "application/octet-stream" }));
+    const offscreen = typeof OffscreenCanvas === "function";
+    const canvas: OffscreenCanvas | HTMLCanvasElement | null = offscreen
+      ? new OffscreenCanvas(bitmap.width, bitmap.height)
+      : typeof document !== "undefined"
+        ? document.createElement("canvas")
+        : null;
+    if (!canvas) return null;
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d") as
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null;
+    if (!context) return null;
+    context.drawImage(bitmap, 0, 0);
+    if (offscreen) {
+      const blob = await (canvas as OffscreenCanvas).convertToBlob({ type: "image/png" });
+      return new Uint8Array(await blob.arrayBuffer());
+    }
+    const blob = await new Promise<Blob | null>((resolve) =>
+      (canvas as HTMLCanvasElement).toBlob(resolve, "image/png")
+    );
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function embedAssets(pdf: PDFDocument, document: UdfDocument): Promise<Map<string, PDFImage | null>> {
   const cache = new Map<string, PDFImage | null>();
   for (const asset of document.assets) {
     let image: PDFImage | null = null;
     try {
-      if (asset.mediaType.includes("png") || isPng(asset.data)) image = await pdf.embedPng(asset.data);
-      else if (/jpe?g/.test(asset.mediaType) || isJpeg(asset.data)) image = await pdf.embedJpg(asset.data);
+      if (asset.mediaType.includes("png") || isPng(asset.data)) {
+        image = await pdf.embedPng(asset.data);
+      } else if (/jpe?g/.test(asset.mediaType) || isJpeg(asset.data)) {
+        image = await pdf.embedJpg(asset.data);
+      } else {
+        // pdf-lib has no GIF/BMP/WebP decoder. Browsers can rasterize them.
+        const png = await rasterizeToPng(asset.data, asset.mediaType);
+        if (png) image = await pdf.embedPng(png);
+      }
     } catch {
       image = null;
     }
@@ -862,10 +964,27 @@ async function embedAssets(pdf: PDFDocument, document: UdfDocument): Promise<Map
   return cache;
 }
 
-function renderOps(surface: Surface): void {
+function renderOps(
+  surface: Surface,
+  document: UdfDocument,
+  imageCache: Map<string, PDFImage | null>,
+  pageWidth: number,
+  pageHeight: number
+): void {
+  const background = document.background;
+  const backgroundImage = background ? imageCache.get(background.assetId) : undefined;
   surface.ops.forEach((ops, index) => {
     const page = surface.pages[index];
     if (!page) return;
+    if (background && backgroundImage) {
+      const left = background.leftMargin ?? 0;
+      const top = background.topMargin ?? 0;
+      const right = background.rightMargin ?? 0;
+      const bottom = background.bottomMargin ?? 0;
+      const width = Math.max(1, pageWidth - left - right);
+      const height = Math.max(1, pageHeight - top - bottom);
+      page.drawImage(backgroundImage, { x: left, y: pageHeight - top - height, width, height });
+    }
     for (const op of ops) {
       switch (op.kind) {
         case "text":
@@ -949,42 +1068,55 @@ export async function writePdf(document: UdfDocument, options: WritePdfOptions):
     paginate: false,
     bodyTop: 0,
     bodyBottom: 0,
+    pageIndex: 0,
+    boundsForPage: () => ({ top: pageHeight - margins.top, bottom: margins.bottom }),
     addPage,
     numberCounters: new Map(),
     lastListKey: null,
     totalPages: 1
   };
 
-  const headerTemplate = sectionBlocks(document.header, document.headerAttributes, 1);
-  const footerTemplate = sectionBlocks(document.footer, document.footerAttributes, 1);
+  const headerTemplate = sectionBlocks(document.header, document.headerAttributes, 1, 1);
+  const footerTemplate = sectionBlocks(document.footer, document.footerAttributes, 1, 1);
   const headerHeight = headerTemplate.length ? measureBlocks(headerTemplate, contentWidth, baseContext) : 0;
   const footerHeight = footerTemplate.length ? measureBlocks(footerTemplate, contentWidth, baseContext) : 0;
 
-  const HEADER_TOP = 12;
-  const FOOTER_BOTTOM = 12;
   const SECTION_GAP = 6;
-  const headerTop = pageHeight - HEADER_TOP;
-  const footerBottom = FOOTER_BOTTOM;
+  const headerTop = pageHeight - (document.page.headerOffset ?? 20);
+  const footerBottom = document.page.footerOffset ?? 35.4;
+  const hasHeader = document.header.length > 0 || Boolean(document.headerAttributes["pageNumber-spec"]);
+  const hasFooter = document.footer.length > 0 || Boolean(document.footerAttributes["pageNumber-spec"]);
 
-  let bodyTop = pageHeight - margins.top;
-  let bodyBottom = margins.bottom;
-  if (headerHeight > 0) bodyTop = Math.min(bodyTop, headerTop - headerHeight - SECTION_GAP);
-  if (footerHeight > 0) bodyBottom = Math.max(bodyBottom, footerBottom + footerHeight + SECTION_GAP);
-  if (bodyTop - bodyBottom < 40) {
-    bodyTop = pageHeight - margins.top;
-    bodyBottom = margins.bottom;
-  }
+  const boundsForPage = (pageIndex: number): { top: number; bottom: number } => {
+    let top = pageHeight - margins.top;
+    let bottom = margins.bottom;
+    if (hasHeader && sectionApplies(document.headerAttributes, pageIndex)) {
+      top = Math.min(top, headerTop - headerHeight - SECTION_GAP);
+    }
+    if (hasFooter && sectionApplies(document.footerAttributes, pageIndex)) {
+      bottom = Math.max(bottom, footerBottom + footerHeight + SECTION_GAP);
+    }
+    if (top - bottom < 40) {
+      top = pageHeight - margins.top;
+      bottom = margins.bottom;
+    }
+    return { top, bottom };
+  };
+  baseContext.boundsForPage = boundsForPage;
 
+  const firstBounds = boundsForPage(0);
   addPage();
   const bodyContext: LayoutContext = {
     ...baseContext,
     ops: surface.ops[0],
-    y: bodyTop,
-    top: bodyTop,
-    bottom: bodyBottom,
+    y: firstBounds.top,
+    top: firstBounds.top,
+    bottom: firstBounds.bottom,
     paginate: true,
-    bodyTop,
-    bodyBottom
+    bodyTop: firstBounds.top,
+    bodyBottom: firstBounds.bottom,
+    pageIndex: 0,
+    boundsForPage
   };
   layoutBlocks(document.blocks, bodyContext);
 
@@ -995,8 +1127,8 @@ export async function writePdf(document: UdfDocument, options: WritePdfOptions):
     const pageNumber = startNumber + index;
     const ops = surface.ops[index];
 
-    if (document.header.length || document.headerAttributes["pageNumber-spec"]) {
-      const blocks = sectionBlocks(document.header, document.headerAttributes, pageNumber);
+    if (hasHeader && sectionApplies(document.headerAttributes, index)) {
+      const blocks = sectionBlocks(document.header, document.headerAttributes, pageNumber, totalPages);
       const headerContext: LayoutContext = {
         ...baseContext,
         ops,
@@ -1005,13 +1137,15 @@ export async function writePdf(document: UdfDocument, options: WritePdfOptions):
         bottom: headerTop - headerHeight,
         paginate: false,
         bodyTop: headerTop,
-        bodyBottom: headerTop - headerHeight
+        bodyBottom: headerTop - headerHeight,
+        pageIndex: index,
+        boundsForPage
       };
       layoutBlocks(blocks, headerContext);
     }
 
-    if (document.footer.length || document.footerAttributes["pageNumber-spec"]) {
-      const blocks = sectionBlocks(document.footer, document.footerAttributes, pageNumber);
+    if (hasFooter && sectionApplies(document.footerAttributes, index)) {
+      const blocks = sectionBlocks(document.footer, document.footerAttributes, pageNumber, totalPages);
       const footerContext: LayoutContext = {
         ...baseContext,
         ops,
@@ -1020,12 +1154,14 @@ export async function writePdf(document: UdfDocument, options: WritePdfOptions):
         bottom: footerBottom,
         paginate: false,
         bodyTop: footerBottom + footerHeight,
-        bodyBottom: footerBottom
+        bodyBottom: footerBottom,
+        pageIndex: index,
+        boundsForPage
       };
       layoutBlocks(blocks, footerContext);
     }
   }
 
-  renderOps(surface);
+  renderOps(surface, document, imageCache, pageWidth, pageHeight);
   return pdf.save();
 }

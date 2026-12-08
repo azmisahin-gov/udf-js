@@ -337,7 +337,10 @@ export default function App() {
         author: "UDF-JS"
       });
       downloadFile(bytes, fileName.replace(/\.udf$/i, "") + ".pdf", "application/pdf");
-      setMessage("Belge PDF olarak dışa aktarıldı.");
+      setMessage(
+        "Belge PDF olarak dışa aktarıldı" +
+        (issues.length ? ` (${issues.length} dönüşüm uyarısı; ayrıntılar durum çubuğunda).` : ".")
+      );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "PDF oluşturulamadı.");
     } finally {

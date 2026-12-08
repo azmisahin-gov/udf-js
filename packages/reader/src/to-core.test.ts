@@ -100,7 +100,7 @@ describe("convertUdfToDocument", () => {
     const pool = "Biçimli\n";
     const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
       pageFormat +
-      '<elements><paragraph Alignment="3" LeftIndent="12" RightIndent="8" FirstLineIndent="-3" LineSpacing="1.25" SpaceAbove="4" SpaceBelow="6">' +
+      '<elements><paragraph Alignment="3" LeftIndent="12" RightIndent="8" FirstLineIndent="-3" LineSpacing="0.25" SpaceAbove="4" SpaceBelow="6">' +
       '<content startOffset="0" length="8" bold="true" strikethrough="true" subscript="true" superscript="false" background="16776960"/>' +
       "</paragraph></elements></template>";
     const result = convertUdfToDocument(readUdf(makeUdf(xml)));
@@ -251,6 +251,43 @@ describe("convertUdfToDocument", () => {
       assetId: "udf-image-1",
       width: 16,
       height: 12
+    });
+  });
+
+  it("maps Hanging into continuation and first-line indents", () => {
+    const pool = "Metin\n";
+    const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
+      pageFormat +
+      '<elements><paragraph Alignment="3.0" LeftIndent="10" FirstLineIndent="2" Hanging="6">' +
+      '<content startOffset="0" length="6"/></paragraph></elements></template>';
+    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+
+    expect(result.issues).toEqual([]);
+    expect(result.document?.blocks[0]).toMatchObject({
+      type: "paragraph",
+      alignment: "justify",
+      leftIndent: 16,
+      firstLineIndent: -4,
+      runs: [{ type: "text", text: "Metin\n" }]
+    });
+  });
+
+  it("decodes a page background image and its margins", () => {
+    const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/A94AAAAASUVORK5CYII=";
+    const xml = '<template format_id="1.8"><content><![CDATA[\n]]></content>' +
+      '<properties><pageFormat mediaSizeName="1" paperOrientation="1" topMargin="30" rightMargin="30" bottomMargin="30" leftMargin="30"/>' +
+      '<bgImage bgImageData="' + png + '" bgImageLeftMargin="5" bgImageUpMargin="6" bgImageRigtMargin="7" bgImageBottomMargin="8"/>' +
+      '</properties><elements><paragraph><content startOffset="0" length="1"/></paragraph></elements></template>';
+    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+
+    expect(result.issues).toEqual([]);
+    expect(result.document?.assets).toHaveLength(1);
+    expect(result.document?.background).toEqual({
+      assetId: "udf-image-1",
+      leftMargin: 5,
+      topMargin: 6,
+      rightMargin: 7,
+      bottomMargin: 8
     });
   });
 

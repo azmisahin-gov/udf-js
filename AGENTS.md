@@ -64,8 +64,10 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - Üst çubuk: **Örnek**, **Şablon**, **Aç**, **Yeni**, **PDF**, **Kaydet**.
 - **PDF:** model doğrudan tarayıcıda gerçek PDF'e yazılır (`@udf-js/pdf`,
   `pdf-lib` + gömülü Liberation fontları); tarayıcı yazdırma penceresi kullanılmaz.
-  Çıktı metni seçilebilir/aranabilir; sayfa numarası, üst/alt bilgi, listeler,
-  tablolar (iç içe ve birleşik hücreler), PNG/JPEG görseller desteklenir.
+  Çıktı metni seçilebilir/aranabilir; sayfa numarası (hizalama ve toplam sayfa
+  bitleri çözülür), üst/alt bilgi (offset ve `startPage`/`stopPage`), listeler,
+  tablolar (iç içe ve birleşik hücreler), PNG/JPEG ve tarayıcıda PNG'ye çevrilen
+  GIF/BMP/WebP görseller, `properties/bgImage` antet/arka plan görseli desteklenir.
 - Araç çubuğu: geri al/ileri al, biçim, font, punto, renk, hizalama, görsel
   boyutlandırma, görsel/tablo/paragraf/sayfa sonu, taşı/sil, zoom.
 - **Şablon** doğrudan modelden resmî yazı iskeleti açar; UDF turu yoktur.
@@ -142,10 +144,13 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
   ve yazıcı bu yapıyı korur.
 - Karışık sayfa yönü / bölüm bazlı sayfa ayarları henüz yok.
 - PDF çıktısı düzenleyici önizlemesine yakındır ama birebir değildir:
-  `pageNumber-spec` hâlâ opak olduğu için sayfa numarası ortalanır; tablo
-  başlık satırı sayfa geçişinde yinelenmez; `rowSpan` hücresi sayfa sınırını
-  aşarsa bölünmez; GIF/SVG gömülmez (yer tutucu metin yazılır); tam iki yana
+  tablo başlık satırı sayfa geçişinde yinelenmez; `rowSpan` hücresi sayfa
+  sınırını aşarsa bölünmez; satır içi görseller paragraftan ayrılır; birden
+  çok üst/alt bilgi bölümü tek bölüme birleştirilir; modelin temsil etmediği
+  bilinmeyen XML/şekil/metin kutuları çizilmez; SVG gömülmez; tam iki yana
   yaslama için Türkçe heceleme yoktur. DOCX dışa aktarma henüz yoktur.
+- Büyük belgeler: ZIP açma sınırı 200 MB sıkıştırılmış / 500 MB açılmış,
+  tek görsel 96 MB. Daha büyük dosyalar hata verir.
 - Büyük rapor performansı: 1.326 blok ve 120 tablo için yazma ~33 ms, okuma ve
   dönüştürme ~89 ms (Node, sentetik ölçüm).
 

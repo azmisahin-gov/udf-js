@@ -271,6 +271,8 @@ h1, h2, h3, p { margin-top: 0; }
 .editor-warning ul { margin: 8px 0 0; padding-left: 20px; }
 .editor-canvas { display: flex; flex-direction: column; align-items: center; gap: 26px; padding: 26px; overflow-x: auto; background: #e9edf4; }
 .editor-page { position: relative; display: flex; flex-direction: column; flex: 0 0 auto; box-sizing: border-box; background: #fff; color: #1f2937; box-shadow: 0 6px 22px rgba(15, 31, 56, 0.16); line-height: 1.38; }
+.editor-page-background { position: absolute; z-index: 0; object-fit: fill; pointer-events: none; user-select: none; }
+.editor-page-header, .editor-page-body, .editor-page-footer, .editor-page-index { position: relative; z-index: 1; }
 .editor-page-header { flex: 0 0 auto; margin-bottom: 12pt; }
 .editor-page-body { flex: 1 0 auto; min-width: 0; }
 .editor-page-footer { flex: 0 0 auto; margin-top: 14pt; }

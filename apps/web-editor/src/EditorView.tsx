@@ -1483,6 +1483,26 @@ export default function EditorView({
               zoom
             }}
           >
+            {(() => {
+              const background = model.background;
+              if (!background) return null;
+              const asset = model.assets.find((item) => item.id === background.assetId);
+              if (!asset) return null;
+              return (
+                <img
+                  className="editor-page-background"
+                  src={bytesToDataUrl(asset.mediaType, asset.data)}
+                  alt=""
+                  aria-hidden="true"
+                  style={{
+                    left: `${background.leftMargin ?? 0}pt`,
+                    top: `${background.topMargin ?? 0}pt`,
+                    right: `${background.rightMargin ?? 0}pt`,
+                    bottom: `${background.bottomMargin ?? 0}pt`
+                  }}
+                />
+              );
+            })()}
             <header className="editor-page-header">{renderSectionBlocks(model.header, "header")}</header>
             <div className="editor-page-body">
               {pageBlocks.length > 0

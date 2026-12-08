@@ -224,7 +224,7 @@ describe("UDF writer", () => {
       LeftIndent: "12.00",
       RightIndent: "8.00",
       FirstLineIndent: "-6.00",
-      LineSpacing: "1.20",
+      LineSpacing: "0.20",
       SpaceAbove: "4.00",
       SpaceBelow: "5.00"
     });
@@ -464,6 +464,20 @@ describe("UDF writer", () => {
     mismatched.assets.push({ id: "asset", mediaType: "image/jpeg", data: PNG_SIGNATURE });
     mismatched.blocks.push({ type: "image", assetId: "asset" });
     expect(() => serializeUdfXml(mismatched)).toThrow(/does not match/u);
+  });
+
+  it("writes page background image attributes", () => {
+    const document = createDocument();
+    document.assets.push({ id: "bg", mediaType: "image/png", data: PNG_SIGNATURE });
+    document.background = { assetId: "bg", leftMargin: 5, topMargin: 6, rightMargin: 7, bottomMargin: 8 };
+    addParagraph(document, "Metin");
+
+    const { contentXml } = serializeUdfXml(document);
+    expect(contentXml).toContain('<bgImage bgImageData="');
+    expect(contentXml).toContain('bgImageLeftMargin="5.00"');
+    expect(contentXml).toContain('bgImageUpMargin="6.00"');
+    expect(contentXml).toContain('bgImageRigtMargin="7.00"');
+    expect(contentXml).toContain('bgImageBottomMargin="8.00"');
   });
 
   it("rejects XML-forbidden control characters rather than emitting malformed XML", () => {

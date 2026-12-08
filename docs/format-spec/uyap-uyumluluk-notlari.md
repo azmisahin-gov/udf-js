@@ -49,6 +49,16 @@ boş paragraf yapısını birebir üretir.
 - **Paragraf aralığı:** Resmî şablon `SpaceAbove` / `SpaceBelow` ve
   `LineSpacing="0.08"` kullanır. `SpaceBefore` / `SpaceAfter` + 1.15 UYAP'ta
   fazla aralık üretebilir.
+- **Satır aralığı birimi:** `LineSpacing` tek aralığa eklenen değerdir;
+  `0.08` → 1.08 satır. Okuyucu modele `1 + değer` olarak aktarır, yazıcı
+  `değer - 1` yazar.
+- **Asılı girinti:** `Hanging`, devam satırlarının `LeftIndent` üzerine eklenen
+  girintisidir. Model bunu `leftIndent = LeftIndent + Hanging` ve
+  `firstLineIndent = FirstLineIndent - Hanging` olarak temsil eder.
+- **Antet/arka plan:** `properties/bgImage` içindeki `bgImageData` tam sayfa
+  antet görselidir; kenar payları `bgImageLeftMargin`, `bgImageUpMargin`,
+  `bgImageRigtMargin` (UYAP yazımı) ve `bgImageBottomMargin` ile verilir.
+  Modelde `background` olarak korunur; editör ve PDF sayfanın arkasına çizer.
 - **Görseller:** `<image imageData="...">` öğesi `<paragraph>` içinde
   bulunmalıdır; doğrudan `elements`, `cell` veya `header` altına konmamalıdır.
   Gövde görseli paragrafında `Alignment` özniteliği yoktur.
