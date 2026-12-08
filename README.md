@@ -50,6 +50,26 @@ version on focus and every 30 minutes; when one is ready the editor shows
 - Keep the complete original UDF byte array and download it unchanged through the browser inspector.
 - Process files locally in the browser; the editor does not upload their contents.
 
+## Opening documents handed off by other apps
+
+The editor accepts a document from another application on the same origin without a file dialog:
+
+- `?import=<key>` — JSON draft stored in `localStorage` under `<key>` (same origin, no URL size limit).
+  The key is removed after it is read; an existing autosave draft is preserved under
+  `udf-js:draft:v1:prev` instead of being overwritten.
+- `#udf=<base64url>` — the same JSON draft encoded in the URL fragment. Works across origins
+  (for example when the sending app and the editor are on different hosts) and for small reports.
+
+```ts
+// Sender (any app on the same origin)
+localStorage.setItem("udf-js:handoff:abc", JSON.stringify({ version: 1, fileName: "rapor.udf", savedAt: Date.now(), model }));
+window.open("https://azmisahin-gov.github.io/udf-js/editor/?import=udf-js:handoff:abc", "_blank");
+```
+
+The payload is the same envelope the editor autosaves (`packages/editor-adapter` `serializeDraft`),
+so models built with `@udf-js/core` round-trip. The editor shows a short "document transferred" notice and
+keeps editing, saving, PDF and Word export unchanged.
+
 ## Packages and applications
 
 - `packages/core` — runtime-neutral document model and primitives, including page sections and rich table/text formatting.

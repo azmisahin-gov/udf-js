@@ -3,6 +3,16 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## Yayınlanmamış
+
+### Başka uygulamalardan belge aktarımı
+
+- Editör artık `?import=<anahtar>` (aynı kaynakta `localStorage`) ve `#udf=<base64url>`
+  (kaynaklar arası, küçük belgeler) ile dışarıdan belge açabiliyor.
+- Aktarım, editörün otomatik taslak zarfını kullanır; `@udf-js/core` ile üretilen modeller
+  doğrudan düzenlenebilir. Var olan taslak silinmez, `udf-js:draft:v1:prev` anahtarına yedeklenir.
+- Kullanım: CDR Analiz raporundaki **Editörde düzenle** düğmesi.
+
 ## 0.3.8 — 2026-12-08
 
 ### Word (DOCX) çıktısı

@@ -27,6 +27,36 @@ import { buildSampleDocument } from "./sample.js";
 
 const AUTOSAVE_DELAY_MS = 900;
 
+/** Dış uygulamalardan belge aktarımı: ?import=<anahtar> veya #udf=<base64url>. */
+function decodeBase64Url(value: string): string {
+  const normalized = value.replace(/-/gu, "+").replace(/_/gu, "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  const binary = window.atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new TextDecoder().decode(bytes);
+}
+
+function readHandoffDraft(): EditorDraft | undefined {
+  try {
+    const key = new URLSearchParams(window.location.search).get("import");
+    if (key) {
+      const raw = window.localStorage.getItem(key);
+      if (raw) {
+        window.localStorage.removeItem(key);
+        const draft = parseDraft(raw);
+        if (draft) return draft;
+      }
+    }
+    if (window.location.hash.startsWith("#udf=")) {
+      return parseDraft(decodeBase64Url(window.location.hash.slice(5)));
+    }
+  } catch {
+    /* bozuk aktarım sessizce yok sayılır */
+  }
+  return undefined;
+}
+
 function blankDocument(): UdfDocument {
   const document = createDocument();
   addParagraph(document, "", { marks: { fontFamily: "Times New Roman", fontSize: 11 } });
@@ -158,6 +188,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handoff = readHandoffDraft();
+    if (handoff) {
+      const existing = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (existing) window.localStorage.setItem(DRAFT_STORAGE_KEY + ":prev", existing);
+      setModel(handoff.model);
+      setFileName(handoff.fileName);
+      setDraftAvailable(null);
+      setDraftReady(true);
+      setMessage("Başka bir uygulamadan aktarılan belge açıldı: " + handoff.fileName);
+      dirtyRef.current = true;
+      window.history.replaceState(null, "", window.location.pathname);
+      return;
+    }
     const stored = parseDraft(window.localStorage.getItem(DRAFT_STORAGE_KEY));
     if (stored) setDraftAvailable(stored);
     else setDraftReady(true);
