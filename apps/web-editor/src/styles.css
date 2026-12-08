@@ -1,3 +1,30 @@
+/* The PDF writer embeds Liberation Serif/Sans. Aliasing the editor's font
+   families to the same faces keeps on-screen pagination close to the PDF. */
+@font-face { font-family: "Times New Roman"; src: url("../../../packages/pdf/assets/LiberationSerif-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Times New Roman"; src: url("../../../packages/pdf/assets/LiberationSerif-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Times New Roman"; src: url("../../../packages/pdf/assets/LiberationSerif-Italic.ttf") format("truetype"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Times New Roman"; src: url("../../../packages/pdf/assets/LiberationSerif-BoldItalic.ttf") format("truetype"); font-style: italic; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Georgia"; src: url("../../../packages/pdf/assets/LiberationSerif-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Georgia"; src: url("../../../packages/pdf/assets/LiberationSerif-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Georgia"; src: url("../../../packages/pdf/assets/LiberationSerif-Italic.ttf") format("truetype"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Georgia"; src: url("../../../packages/pdf/assets/LiberationSerif-BoldItalic.ttf") format("truetype"); font-style: italic; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Arial"; src: url("../../../packages/pdf/assets/LiberationSans-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Arial"; src: url("../../../packages/pdf/assets/LiberationSans-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Arial"; src: url("../../../packages/pdf/assets/LiberationSans-Italic.ttf") format("truetype"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Arial"; src: url("../../../packages/pdf/assets/LiberationSans-BoldItalic.ttf") format("truetype"); font-style: italic; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Calibri"; src: url("../../../packages/pdf/assets/LiberationSans-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Calibri"; src: url("../../../packages/pdf/assets/LiberationSans-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Calibri"; src: url("../../../packages/pdf/assets/LiberationSans-Italic.ttf") format("truetype"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Calibri"; src: url("../../../packages/pdf/assets/LiberationSans-BoldItalic.ttf") format("truetype"); font-style: italic; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Verdana"; src: url("../../../packages/pdf/assets/LiberationSans-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Verdana"; src: url("../../../packages/pdf/assets/LiberationSans-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Verdana"; src: url("../../../packages/pdf/assets/LiberationSans-Italic.ttf") format("truetype"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Verdana"; src: url("../../../packages/pdf/assets/LiberationSans-BoldItalic.ttf") format("truetype"); font-style: italic; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Courier New"; src: url("../../../packages/pdf/assets/LiberationSans-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Courier New"; src: url("../../../packages/pdf/assets/LiberationSans-Bold.ttf") format("truetype"); font-style: normal; font-weight: 700; font-display: swap; }
+@font-face { font-family: "Courier New"; src: url("../../../packages/pdf/assets/LiberationSans-Italic.ttf") format("truetype"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Courier New"; src: url("../../../packages/pdf/assets/LiberationSans-BoldItalic.ttf") format("truetype"); font-style: italic; font-weight: 700; font-display: swap; }
+
 :root {
   --bg: #f4f6fb;
   --surface: #ffffff;
@@ -270,26 +297,26 @@ h1, h2, h3, p { margin-top: 0; }
 .editor-warning summary { cursor: pointer; font-weight: 600; }
 .editor-warning ul { margin: 8px 0 0; padding-left: 20px; }
 .editor-canvas { display: flex; flex-direction: column; align-items: center; gap: 26px; padding: 26px; overflow-x: auto; background: #e9edf4; }
-.editor-page { position: relative; display: flex; flex-direction: column; flex: 0 0 auto; box-sizing: border-box; background: #fff; color: #1f2937; box-shadow: 0 6px 22px rgba(15, 31, 56, 0.16); line-height: 1.38; }
+.editor-page { position: relative; display: flex; flex-direction: column; flex: 0 0 auto; box-sizing: border-box; background: #fff; color: #1f2937; box-shadow: 0 6px 22px rgba(15, 31, 56, 0.16); line-height: 1.35; }
 .editor-page-background { position: absolute; z-index: 0; object-fit: fill; pointer-events: none; user-select: none; }
 .editor-page-header, .editor-page-body, .editor-page-footer, .editor-page-index { position: relative; z-index: 1; }
 .editor-page-header { flex: 0 0 auto; margin-bottom: 12pt; }
-.editor-page-body { flex: 1 0 auto; min-width: 0; }
+.editor-page-body { flex: 1 0 auto; min-width: 0; display: flex; flex-direction: column; }
 .editor-page-footer { flex: 0 0 auto; margin-top: 14pt; }
 .editor-page-empty { color: #9aa5b4; font: 10pt sans-serif; text-align: center; padding-top: 30mm; }
 .editor-page-index { position: absolute; right: 8mm; bottom: 4mm; color: #a1aab6; font: 8pt sans-serif; }
-.editable-paragraph { min-height: 1.35em; padding: 1px 3px; border-radius: 3px; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.editable-paragraph { min-height: 1.35em; padding: 0 3px; border-radius: 3px; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .editable-paragraph:hover { background: rgba(37, 99, 235, 0.045); }
 .editable-paragraph.is-selected { outline: 1.5px dashed #60a5fa; outline-offset: 1px; background: rgba(37, 99, 235, 0.05); }
 .editable-paragraph:focus:empty::before,
 .editable-paragraph.show-placeholder:empty::before { content: attr(data-placeholder); color: #a3adbb; font-style: italic; }
-.editor-image-block { margin: 8pt 0; padding: 3pt; text-align: center; border: 1px dashed transparent; border-radius: 4px; cursor: pointer; }
-.editor-image-block:hover { border-color: #b9cbe4; }
-.editor-image-block.is-selected { border-color: #60a5fa; background: rgba(37, 99, 235, 0.04); }
+.editor-image-block { margin: 0; padding: 0; text-align: center; border-radius: 4px; outline: 1px dashed transparent; outline-offset: 2px; cursor: pointer; }
+.editor-image-block:hover { outline-color: #b9cbe4; }
+.editor-image-block.is-selected { outline-color: #60a5fa; background: rgba(37, 99, 235, 0.04); }
 .editor-image-block img { max-width: 100%; }
 .editor-image-block.header img { max-height: 38pt; }
 .editor-image-missing { display: inline-block; padding: 10pt; border: 1px dashed #cbd5e1; color: #94a3b8; font: 9pt sans-serif; }
-.editor-table-wrap { position: relative; margin: 8pt 0; }
+.editor-table-wrap { position: relative; margin: 0 0 6pt 0; }
 .editor-table-wrap.is-selected { outline: 2px dashed #60a5fa; outline-offset: 4px; }
 .editor-table-tools { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; background: #f2f6fc; }
 .editor-table-tools button { padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; color: #29415f; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
@@ -308,7 +335,7 @@ h1, h2, h3, p { margin-top: 0; }
 /* Editor: keep wide tables and cell images inside the page */
 .editor-table { table-layout: fixed; }
 .editor-table td { overflow-wrap: anywhere; }
-.editor-image-block.in-cell { margin: 2pt 0; padding: 0; text-align: center; }
+.editor-image-block.in-cell { margin: 0; padding: 0; text-align: center; }
 .editor-image-block.in-cell img { max-width: 100%; height: auto; }
 
 /* ---------- Single-page editor shell ---------- */
@@ -351,6 +378,7 @@ body { overflow: hidden; }
 .page-nav button:hover:not(:disabled) { background: #eef4fd; }
 .page-nav button:disabled { opacity: .35; cursor: not-allowed; }
 .page-nav > span { min-width: 36px; text-align: center; }
+.page-select { height: 20px; padding: 0 2px; border: 1px solid var(--line-strong); border-radius: 5px; background: #fff; color: #29415f; font: inherit; font-size: 11px; }
 .statusbar-spacer { flex: 1; }
 .zoom-label { min-width: 34px; color: var(--muted); font-size: 11px; text-align: center; }
 .drop-overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: rgba(15, 31, 56, .55); color: #fff; font-size: 20px; font-weight: 700; pointer-events: none; }

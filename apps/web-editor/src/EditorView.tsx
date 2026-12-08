@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -32,7 +33,7 @@ import {
   type EditorHistory
 } from "@udf-js/editor-adapter";
 import { parseRunsFromElement } from "./rich-text-dom.js";
-import { paginateBlocks, pageContentHeight } from "./pagination.js";
+import { paginateBlocks, pageContentHeight, type TableRange } from "./pagination.js";
 
 type Selection =
   | { kind: "body"; index: number }
@@ -216,7 +217,8 @@ function EditableParagraph({
   listMarker,
   onFocus,
   onRuns,
-  onSplit
+  onSplit,
+  blockRef
 }: {
   block: ParagraphBlock;
   selected: boolean;
@@ -226,6 +228,7 @@ function EditableParagraph({
   onFocus: () => void;
   onRuns: (runs: ParagraphRun[]) => void;
   onSplit?: (offset: number) => void;
+  blockRef?: (element: HTMLDivElement | null) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const html = runsToHtml(block.runs);
@@ -254,7 +257,10 @@ function EditableParagraph({
 
   const paragraphNode = (
     <div
-      ref={ref}
+      ref={(element) => {
+        ref.current = element;
+        blockRef?.(element);
+      }}
       className={`editable-paragraph${selected ? " is-selected" : ""}${placeholder ? " show-placeholder" : ""}`}
       style={{ ...marksStyle(uniformMarks), ...paragraphStyle(block) }}
       contentEditable
@@ -318,7 +324,13 @@ export default function EditorView({
   const imageInput = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Array<HTMLElement | null>>([]);
+  const blockRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const rowRefs = useRef<Map<number, Map<number, HTMLTableRowElement>>>(new Map());
+  const measuredBlocks = useRef<Map<number, number>>(new Map());
+  const measuredRows = useRef<Map<number, Map<number, number>>>(new Map());
+  const [measureVersion, setMeasureVersion] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [fontsReady, setFontsReady] = useState(false);
   const historyRef = useRef<EditorHistory<UdfDocument> | null>(null);
   if (!historyRef.current) historyRef.current = createEditorHistory<UdfDocument>();
   const history = historyRef.current;
@@ -327,6 +339,25 @@ export default function EditorView({
   const inlineFormatRef = useRef<(command: InlineCommand) => void>(() => {});
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
   useEffect(() => { onSaveRef.current = onSave; }, [onSave]);
+
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.fonts) {
+      setFontsReady(true);
+      return;
+    }
+    let cancelled = false;
+    const families = ["Times New Roman", "Arial", "Georgia", "Calibri", "Verdana", "Courier New"];
+    const loads = families.flatMap((family) => [
+      document.fonts.load(`11px "${family}"`),
+      document.fonts.load(`bold 11px "${family}"`),
+      document.fonts.load(`italic 11px "${family}"`),
+      document.fonts.load(`bold italic 11px "${family}"`)
+    ]);
+    Promise.all(loads)
+      .then(() => { if (!cancelled) setFontsReady(true); })
+      .catch(() => { if (!cancelled) setFontsReady(true); });
+    return () => { cancelled = true; };
+  }, []);
 
   const bump = () => {
     setRevision((value) => value + 1);
@@ -914,9 +945,50 @@ export default function EditorView({
   const pageContentWidthPt = widthPt - page.margins.left - page.margins.right;
   const contentHeight = pageContentHeight(model, pageContentWidthPt, heightPt, defaultFamily, defaultSize);
   const pages = useMemo(
-    () => paginateBlocks(model.blocks, contentHeight, pageContentWidthPt, model, defaultFamily, defaultSize),
-    [model, revision, contentHeight, pageContentWidthPt, defaultFamily, defaultSize]
+    () => paginateBlocks(
+      model.blocks,
+      contentHeight,
+      pageContentWidthPt,
+      model,
+      defaultFamily,
+      defaultSize,
+      {
+        block: (index) => measuredBlocks.current.get(index),
+        row: (tableIndex, rowIndex) => measuredRows.current.get(tableIndex)?.get(rowIndex)
+      }
+    ),
+    [model, revision, contentHeight, pageContentWidthPt, defaultFamily, defaultSize, fontsReady, measureVersion]
   );
+  useLayoutEffect(() => {
+    let changed = false;
+    const measureElement = (element: HTMLElement | null): number | undefined => {
+      if (!element) return undefined;
+      const style = window.getComputedStyle(element);
+      return element.getBoundingClientRect().height +
+        (Number.parseFloat(style.marginTop) || 0) +
+        (Number.parseFloat(style.marginBottom) || 0);
+    };
+    blockRefs.current.forEach((element, index) => {
+      const height = measureElement(element);
+      if (height === undefined) return;
+      if (Math.abs((measuredBlocks.current.get(index) ?? -1) - height) > 0.5) {
+        measuredBlocks.current.set(index, height);
+        changed = true;
+      }
+    });
+    rowRefs.current.forEach((rows, tableIndex) => {
+      rows.forEach((element, rowIndex) => {
+        const height = element.getBoundingClientRect().height;
+        const map = measuredRows.current.get(tableIndex) ?? new Map<number, number>();
+        if (Math.abs((map.get(rowIndex) ?? -1) - height) > 0.5) {
+          map.set(rowIndex, height);
+          measuredRows.current.set(tableIndex, map);
+          changed = true;
+        }
+      });
+    });
+    if (changed) setMeasureVersion((value) => value + 1);
+  }, [model, revision, fontsReady, pages]);
   useEffect(() => {
     setCurrentPage((value) => Math.min(Math.max(1, value), pages.length));
   }, [pages.length]);
@@ -1038,7 +1110,7 @@ export default function EditorView({
     });
   }
 
-  function renderBodyBlock(block: DocumentBlock, index: number) {
+  function renderBodyBlock(block: DocumentBlock, index: number, tableRange?: TableRange) {
     if (block.type === "paragraph") {
       return (
         <EditableParagraph
@@ -1055,6 +1127,7 @@ export default function EditorView({
           onFocus={() => setSelection({ kind: "body", index })}
           onRuns={(runs) => editRuns(block, runs, `body:${index}`)}
           onSplit={(offset) => splitBodyParagraph(index, offset)}
+          blockRef={(element) => { blockRefs.current[index] = element; }}
         />
       );
     }
@@ -1063,6 +1136,7 @@ export default function EditorView({
       return (
         <div
           key={`body-${index}`}
+          ref={(element) => { blockRefs.current[index] = element; }}
           className={`editor-image-block${imageSelected ? " is-selected" : ""}`}
           onClick={() => setSelection({ kind: "body", index })}
         >
@@ -1085,12 +1159,17 @@ export default function EditorView({
     if (block.type === "table") {
       const totalWidth = block.columnWidths?.reduce((sum, width) => sum + width, 0) ?? 0;
       const cellSelected = selection?.kind === "cell" && selection.tableIndex === index;
+      const rows = tableRange ? block.rows.slice(tableRange.start, tableRange.end) : block.rows;
+      const toolsVisible = selectedTableIndex === index && (
+        !tableRange ||
+        (selection?.kind === "cell" && selection.row >= tableRange.start && selection.row < tableRange.end)
+      );
       return (
         <div
-          key={`body-${index}`}
-          className={`editor-table-wrap${selectedTableIndex === index ? " is-selected" : ""}`}
+          key={`body-${index}-${tableRange?.start ?? 0}`}
+          className={`editor-table-wrap${toolsVisible ? " is-selected" : ""}`}
         >
-          {selectedTableIndex === index && (
+          {toolsVisible && (
             <div className="editor-table-tools">
               <span className="table-tools-label">Satır</span>
               <button type="button" onClick={() => insertRow("above")} disabled={!cellSelected} title="Üste satır ekle">↑ Ekle</button>
@@ -1113,13 +1192,27 @@ export default function EditorView({
               </colgroup>
             )}
             <tbody>
-              {block.rows.map((row, rowIndex) => (
-                <tr key={rowIndex} style={row.height ? { height: `${row.height}pt` } : undefined}>
+              {rows.map((row, localRowIndex) => {
+                const rowIndex = (tableRange?.start ?? 0) + localRowIndex;
+                return (
+                <tr
+                  key={rowIndex}
+                  ref={(element) => {
+                    const rows = rowRefs.current.get(index) ?? new Map<number, HTMLTableRowElement>();
+                    if (element) {
+                      rows.set(rowIndex, element);
+                      rowRefs.current.set(index, rows);
+                    } else {
+                      rows.delete(rowIndex);
+                    }
+                  }}
+                  style={row.height ? { height: `${row.height}pt` } : undefined}
+                >
                   {row.cells.map((cell, cellIndex) => (
                     <td
                       key={cellIndex}
                       colSpan={cell.colSpan}
-                      rowSpan={cell.rowSpan}
+                      rowSpan={cell.rowSpan ? Math.min(cell.rowSpan, rows.length - localRowIndex) : undefined}
                       style={{
                         verticalAlign: cell.verticalAlign,
                         backgroundColor: cell.backgroundColor
@@ -1181,7 +1274,8 @@ export default function EditorView({
                     </td>
                   ))}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1532,7 +1626,7 @@ export default function EditorView({
             <header className="editor-page-header">{renderSectionBlocks(model.header, "header")}</header>
             <div className="editor-page-body">
               {pageBlocks.length > 0
-                ? pageBlocks.map(({ block, index }) => renderBodyBlock(block, index))
+                ? pageBlocks.map(({ block, index, tableRange }) => renderBodyBlock(block, index, tableRange))
                 : <p className="editor-page-empty">Bu sayfa boş. Paragraf veya görsel ekleyin.</p>}
             </div>
             <footer className="editor-page-footer">{renderSectionBlocks(model.footer, "footer")}</footer>
@@ -1551,7 +1645,15 @@ export default function EditorView({
           >
             ‹
           </button>
-          <span>{Math.min(currentPage, pages.length)} / {pages.length}</span>
+          <select
+            className="page-select"
+            value={Math.min(currentPage, pages.length)}
+            title="Sayfaya git"
+            onChange={(event) => pageRefs.current[Number(event.currentTarget.value) - 1]?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            {pages.map((_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
+          </select>
+          <span>/ {pages.length}</span>
           <button
             type="button"
             title="Sonraki sayfa"

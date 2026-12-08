@@ -3,6 +3,21 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.3.4 — 2026-12-08
+
+### Tablo satırı bölme ve ölçümlü sayfalama
+
+- Uzun tablolar sayfa sınırında **satır bazında** bölünür; editör ve PDF aynı
+  satır aralıklarını kullanır. `rowSpan` grupları bölünmez.
+- Sayfalama artık gerçek DOM yüksekliklerini ölçer; canvas tahmini yalnızca ilk
+  geçişte kullanılır.
+- Editör fontları PDF ile aynı Liberation yüzlerine eşlendi (`@font-face`);
+  ekran ve PDF metrikleri yakınlaştı.
+- Paragraf/tablo/görsel çevresindeki düzenleme dolguları kaldırıldı; sayfa
+  düzeni PDF’e yaklaştırıldı.
+- Durum çubuğuna sayfa seçme açılır listesi eklendi.
+- Sınır: tek bir çok uzun paragraf satır bazında bölünmez.
+
 ## 0.3.3 — 2026-12-08
 
 ### Editörde otomatik sayfalama

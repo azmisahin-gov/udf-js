@@ -9,7 +9,7 @@ import type {
 
 const DEFAULT_FONT_FAMILY = "Times New Roman";
 const DEFAULT_FONT_SIZE = 11;
-const DEFAULT_LINE_SPACING = 1.38;
+const DEFAULT_LINE_SPACING = 1.35;
 const LIST_INDENT = 18;
 const LIST_MARKER_GAP = 6;
 const CELL_PAD_X = 5;
@@ -142,11 +142,16 @@ function tableColumns(table: TableBlock, width: number): number[] {
   return total ? raw.map((value) => (value / total) * width) : Array(count).fill(width / count);
 }
 
-function tableHeight(table: TableBlock, width: number, document: UdfDocument, family: string, size: number): number {
-  if (!table.rows.length) return 0;
+export function tableRowHeights(
+  table: TableBlock,
+  width: number,
+  document: UdfDocument,
+  family = DEFAULT_FONT_FAMILY,
+  size = DEFAULT_FONT_SIZE
+): number[] {
+  if (!table.rows.length) return [];
   const columns = tableColumns(table, width);
-  let total = 0;
-  for (const row of table.rows) {
+  return table.rows.map((row) => {
     let rowHeight = row.height ?? 0;
     let column = 0;
     for (const cell of row.cells) {
@@ -162,9 +167,23 @@ function tableHeight(table: TableBlock, width: number, document: UdfDocument, fa
       rowHeight = Math.max(rowHeight, contentHeight + CELL_PAD_Y * 2);
       column += span;
     }
-    total += Math.max(rowHeight, size * DEFAULT_LINE_SPACING + CELL_PAD_Y * 2);
+    return Math.max(rowHeight, size * DEFAULT_LINE_SPACING + CELL_PAD_Y * 2);
+  });
+}
+
+function tableHeight(table: TableBlock, width: number, document: UdfDocument, family: string, size: number): number {
+  return tableRowHeights(table, width, document, family, size).reduce((sum, value) => sum + value, 0) +
+    (table.rows.length ? TABLE_GAP : 0);
+}
+
+function rowSpanGroupEnd(table: TableBlock, start: number): number {
+  let end = start;
+  for (let row = start; row <= end && row < table.rows.length; row += 1) {
+    for (const cell of table.rows[row]!.cells) {
+      end = Math.max(end, row + (cell.rowSpan ?? 1) - 1);
+    }
   }
-  return total + TABLE_GAP;
+  return Math.min(end, table.rows.length - 1);
 }
 
 function imageDimensions(data: Uint8Array): { width: number; height: number } | undefined {
@@ -270,9 +289,22 @@ export function pageContentHeight(
   );
 }
 
+export interface TableRange {
+  start: number;
+  end: number;
+}
+
 export interface PageSlice {
   block: DocumentBlock;
   index: number;
+  /** Present when a table is split across pages; rows are [start, end). */
+  tableRange?: TableRange;
+}
+
+/** Optional DOM-measured heights; fall back to canvas estimates when absent. */
+export interface MeasuredHeights {
+  block?: (index: number) => number | undefined;
+  row?: (tableIndex: number, rowIndex: number) => number | undefined;
 }
 
 /** Splits blocks into pages at block boundaries and explicit page breaks. */
@@ -282,23 +314,58 @@ export function paginateBlocks(
   width: number,
   document: UdfDocument,
   family = DEFAULT_FONT_FAMILY,
-  size = DEFAULT_FONT_SIZE
+  size = DEFAULT_FONT_SIZE,
+  measured?: MeasuredHeights
 ): PageSlice[][] {
   const pages: PageSlice[][] = [[]];
   let used = 0;
+  const newPage = (): void => {
+    pages.push([]);
+    used = 0;
+  };
+
   blocks.forEach((block, index) => {
     if (block.type === "pageBreak") {
-      pages.push([]);
-      used = 0;
+      newPage();
       return;
     }
-    const height = blockHeight(block, width, document, family, size);
-    if (used > 0 && used + height > contentHeight) {
-      pages.push([]);
-      used = 0;
+
+    if (block.type === "table" && block.rows.length > 0) {
+      const estimated = tableRowHeights(block, width, document, family, size);
+      const heights = block.rows.map((_, rowIndex) => measured?.row?.(index, rowIndex) ?? estimated[rowIndex]!);
+      let start = 0;
+      while (start < block.rows.length) {
+        const firstGroupEnd = rowSpanGroupEnd(block, start);
+        const firstGroupHeight = heights.slice(start, firstGroupEnd + 1).reduce((sum, value) => sum + value, 0);
+        if (used > 0 && used + firstGroupHeight + TABLE_GAP > contentHeight) newPage();
+
+        let end = start;
+        let pageUsed = used;
+        while (end < block.rows.length) {
+          const groupEnd = rowSpanGroupEnd(block, end);
+          const groupHeight = heights.slice(end, groupEnd + 1).reduce((sum, value) => sum + value, 0);
+          if (pageUsed > 0 && pageUsed + groupHeight > contentHeight) break;
+          pageUsed += groupHeight;
+          end = groupEnd + 1;
+        }
+        if (end === start) {
+          end = rowSpanGroupEnd(block, start) + 1;
+          pageUsed = used + heights.slice(start, end).reduce((sum, value) => sum + value, 0);
+        }
+
+        pages[pages.length - 1]!.push({ block, index, tableRange: { start, end } });
+        used = pageUsed + (end >= block.rows.length ? TABLE_GAP : 0);
+        start = end;
+        if (start < block.rows.length) newPage();
+      }
+      return;
     }
+
+    const height = measured?.block?.(index) ?? blockHeight(block, width, document, family, size);
+    if (used > 0 && used + height > contentHeight) newPage();
     pages[pages.length - 1]!.push({ block, index });
     used += height;
   });
+
   return pages;
 }
