@@ -8,6 +8,16 @@ import {
   type EditorDraft
 } from "@udf-js/editor-adapter";
 import { writeUdf } from "@udf-js/writer";
+import type { PdfFontSet } from "@udf-js/pdf";
+import serifRegularUrl from "@udf-js/pdf/fonts/LiberationSerif-Regular.ttf?url";
+import serifBoldUrl from "@udf-js/pdf/fonts/LiberationSerif-Bold.ttf?url";
+import serifItalicUrl from "@udf-js/pdf/fonts/LiberationSerif-Italic.ttf?url";
+import serifBoldItalicUrl from "@udf-js/pdf/fonts/LiberationSerif-BoldItalic.ttf?url";
+import sansRegularUrl from "@udf-js/pdf/fonts/LiberationSans-Regular.ttf?url";
+import sansBoldUrl from "@udf-js/pdf/fonts/LiberationSans-Bold.ttf?url";
+import sansItalicUrl from "@udf-js/pdf/fonts/LiberationSans-Italic.ttf?url";
+import sansBoldItalicUrl from "@udf-js/pdf/fonts/LiberationSans-BoldItalic.ttf?url";
+import fallbackUrl from "@udf-js/pdf/fonts/Fallback.ttf?url";
 import { convertUdfToDocument, readUdf } from "@udf-js/reader";
 import type { DocumentTemplate } from "@udf-js/templates";
 import EditorView, { type DraftStatus } from "./EditorView.js";
@@ -23,19 +33,56 @@ function blankDocument(): UdfDocument {
   return document;
 }
 
-function download(bytes: Uint8Array, fileName: string) {
+function downloadFile(bytes: Uint8Array, fileName: string, mediaType: string) {
   const blob = new Blob(
     [bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer],
-    { type: "application/octet-stream" }
+    { type: mediaType }
   );
   const url = URL.createObjectURL(blob);
   const link = window.document.createElement("a");
   link.href = url;
-  link.download = fileName.toLowerCase().endsWith(".udf") ? fileName : fileName + ".udf";
+  link.download = fileName;
   window.document.body.appendChild(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+function downloadUdf(bytes: Uint8Array, fileName: string) {
+  downloadFile(bytes, fileName.toLowerCase().endsWith(".udf") ? fileName : fileName + ".udf", "application/octet-stream");
+}
+
+const PDF_FONT_URLS: Record<keyof PdfFontSet, string> = {
+  serifRegular: serifRegularUrl,
+  serifBold: serifBoldUrl,
+  serifItalic: serifItalicUrl,
+  serifBoldItalic: serifBoldItalicUrl,
+  sansRegular: sansRegularUrl,
+  sansBold: sansBoldUrl,
+  sansItalic: sansItalicUrl,
+  sansBoldItalic: sansBoldItalicUrl,
+  fallback: fallbackUrl
+};
+
+let pdfFontsPromise: Promise<PdfFontSet> | null = null;
+
+async function loadPdfFonts(): Promise<PdfFontSet> {
+  if (!pdfFontsPromise) {
+    pdfFontsPromise = (async () => {
+      const entries = await Promise.all(
+        (Object.keys(PDF_FONT_URLS) as (keyof PdfFontSet)[]).map(async (key) => {
+          const response = await fetch(PDF_FONT_URLS[key]);
+          if (!response.ok) throw new Error(`PDF yazı tipi yüklenemedi (${response.status}).`);
+          return [key, new Uint8Array(await response.arrayBuffer())] as const;
+        })
+      );
+      return Object.fromEntries(entries) as unknown as PdfFontSet;
+    })().catch((cause) => {
+      pdfFontsPromise = null;
+      throw cause;
+    });
+  }
+  return pdfFontsPromise;
 }
 
 export default function App() {
@@ -43,6 +90,7 @@ export default function App() {
   const [fileName, setFileName] = useState("yeni-belge.udf");
   const [issues, setIssues] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -255,7 +303,7 @@ export default function App() {
       // An unedited file is written back byte-for-byte so unknown XML and
       // archive metadata survive untouched.
       if (!dirtyRef.current && originalBytesRef.current) {
-        download(originalBytesRef.current, fileName);
+        downloadUdf(originalBytesRef.current, fileName);
         clearDraft();
         setMessage("Belge değiştirilmedi; özgün UDF baytları korunarak kaydedildi.");
         return;
@@ -265,7 +313,7 @@ export default function App() {
         preserveUnknownXml: false,
         ...(sourceEntries ? { extraEntries: sourceEntries } : {})
       });
-      download(bytes, fileName);
+      downloadUdf(bytes, fileName);
       originalBytesRef.current = bytes;
       dirtyRef.current = false;
       clearDraft();
@@ -274,6 +322,26 @@ export default function App() {
       setError(cause instanceof Error ? cause.message : "Belge kaydedilemedi.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function exportPdf() {
+    setExporting(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const [{ writePdf }, fonts] = await Promise.all([import("@udf-js/pdf"), loadPdfFonts()]);
+      const bytes = await writePdf(model, {
+        fonts,
+        title: fileName.replace(/\.udf$/i, ""),
+        author: "UDF-JS"
+      });
+      downloadFile(bytes, fileName.replace(/\.udf$/i, "") + ".pdf", "application/pdf");
+      setMessage("Belge PDF olarak dışa aktarıldı.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "PDF oluşturulamadı.");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -313,7 +381,10 @@ export default function App() {
             <input type="file" accept=".udf,application/zip,application/octet-stream" hidden onChange={handleFileChange} />
           </label>
           <button type="button" className="button" onClick={newDocument} disabled={loading}>Yeni</button>
-          <button type="button" className="button button-primary" onClick={save} disabled={saving || loading}>
+          <button type="button" className="button" onClick={exportPdf} disabled={saving || exporting || loading}>
+            {exporting ? "PDF hazırlanıyor…" : "PDF"}
+          </button>
+          <button type="button" className="button button-primary" onClick={save} disabled={saving || exporting || loading}>
             {saving ? "Kaydediliyor…" : "Kaydet"}
           </button>
         </div>

@@ -24,7 +24,7 @@ version on focus and every 30 minutes; when one is ready the editor shows
   **Bilirkişi Raporu**.
 - Rich text, real UYAP lists, tables (nested tables in the model), images,
   headers/footers, page numbers, page breaks, paragraph spacing, find & replace,
-  undo/redo, autosave drafts and print.
+  undo/redo, autosave drafts, browser-side PDF export and print.
 - Zoom presets (50–200%) with fit-page and fit-width modes.
 
 ## Current capabilities
@@ -37,6 +37,7 @@ version on focus and every 30 minutes; when one is ready the editor shows
 - Convert a supported subset of source UDF structures into the normalized core model through a guarded adapter that reports every detected omission and requires explicit lossy-conversion approval.
 - Create new UDF 1.8 ZIP files from the normalized core model, with A4 page settings, raw page-section/page-number attributes, TabSet and literal tab nodes, paragraph spacing and rich text marks, recursive tables with cell formatting and spans, page breaks, and PNG/JPEG/GIF assets. Heterogeneous per-edge border styles are rejected when they cannot be represented without loss. Unsupported page sizes and unknown XML extensions are rejected by default.
 - Create a basic A4 UDF directly in the browser from plain text, with selectable page orientation and paragraph alignment.
+- Export the normalized model to a real, text-searchable PDF entirely in the browser (`@udf-js/pdf`): pagination, Turkish glyphs through embedded Liberation fonts, lists, tables (nested tables and cell spans), PNG/JPEG images, headers/footers and page numbers. No server or headless browser is required.
 - Preflight ZIP central-directory metadata, archive entry count, declared expansion size, duplicate paths, encryption flags, compression methods, and unsafe paths before extraction.
 - Parse `content.xml` without resolving DTDs, external resources, or custom entities.
 - Preserve the original XML source, node order, attributes, comments, CDATA, and unknown element trees.
@@ -52,6 +53,7 @@ version on focus and every 30 minutes; when one is ready the editor shows
 - `packages/writer` — experimental UDF 1.8 XML/ZIP serializer for supported normalized structures.
 - `packages/validator` — normalized document model validation.
 - `packages/renderer` — HTML rendering for normalized body, header/footer sections, page-number placeholders, tab runs, text marks and per-edge table formatting.
+- `packages/pdf` — browser-side PDF writer for the normalized model: text layout, pagination, lists, tables, images, headers/footers and embedded Turkish-capable fonts.
 - `apps/web-editor` — browser-based UDF document studio: preview, source-preserving editing, raw inspection, an in-app synthetic sample and new-document creation.
 - `apps/playground` — runnable SDK examples for creating, reading, rendering and round-tripping documents.
 - `docs/format-spec` — observed format structures, sample inventory, and official reference sources.
@@ -71,10 +73,11 @@ pnpm build
 
 Open the web editor at `/editor/`. It opens directly on a blank A4 page. Use **Open** to
 load a local `.udf` file (or drag one onto the page), **Save** to download the edited UDF,
-**New** for a blank document, and **Sample** for a synthetic official letter with a logo,
-chart, table and an image inside a table cell. The editor supports in-page text editing,
-text marks, alignment, tables, page breaks and image insertion; images fit inside table
-cells and wide tables are scaled to the page width.
+**PDF** to download a real, text-searchable PDF generated in the browser, **New** for a
+blank document, and **Sample** for a synthetic official letter with a logo, chart, table
+and an image inside a table cell. The editor supports in-page text editing, text marks,
+alignment, tables, page breaks and image insertion; images fit inside table cells and
+wide tables are scaled to the page width.
 
 Runnable SDK examples live in `apps/playground`:
 

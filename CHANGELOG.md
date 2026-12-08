@@ -3,6 +3,21 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.3.0 — 2026-12-07
+
+### Tarayıcı içi PDF dışa aktarma
+
+- Yeni `@udf-js/pdf` paketi: normalize modelden gerçek, metin aranabilir PDF;
+  sunucu veya tarayıcı yazdırma penceresi kullanılmaz.
+- `pdf-lib` ve gömülü Liberation Serif/Sans fontları; Türkçe karakterler ve
+  `₺` gibi eksik glifler için DejaVu tabanlı yedek font.
+- Otomatik sayfalama, üst/alt bilgi, sayfa numarası, listeler, iç içe ve
+  birleşik hücreli tablolar, PNG/JPEG görseller, sayfa yönü ve kenar boşlukları.
+- Editör üst çubuğuna **PDF** düğmesi; PDF yazıcı isteğe bağlı ayrı chunk
+  olarak yüklenir.
+- PDF fontları service worker önbelleğine eklendi; çevrimdışı dışa aktarma.
+- `docs/pdf-api.md`, birim testleri ve tarayıcıda uçtan uca doğrulama.
+
 ## 0.2.0 — 2026-12-06
 
 ### Masaüstü kurulabilir uygulama (PWA)

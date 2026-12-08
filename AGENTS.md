@@ -38,6 +38,8 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - `packages/writer` — normalize modelden UDF 1.8 XML/ZIP üretimi.
 - `packages/validator` — model doğrulama.
 - `packages/renderer` — modeli HTML'e çevirme.
+- `packages/pdf` — modeli tarayıcıda gerçek, metin aranabilir PDF'e çevirme
+  (sayfalama, tablo, görsel, üst/alt bilgi, sayfa numarası, gömülü Türkçe fontlar).
 - `packages/templates` — 6 kategoride 35 sentetik Türkçe/İngilizce belge
   şablonu (resmî yazışma, dilekçe, iş, iç yazışma/rapor, kişisel/kariyer);
   bunlardan biri sayfa numaralı **Bilirkişi Raporu** şablonudur.
@@ -59,7 +61,11 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 
 ## Editörün mevcut durumu
 
-- Üst çubuk: **Örnek**, **Şablon**, **Aç**, **Yeni**, **Kaydet**.
+- Üst çubuk: **Örnek**, **Şablon**, **Aç**, **Yeni**, **PDF**, **Kaydet**.
+- **PDF:** model doğrudan tarayıcıda gerçek PDF'e yazılır (`@udf-js/pdf`,
+  `pdf-lib` + gömülü Liberation fontları); tarayıcı yazdırma penceresi kullanılmaz.
+  Çıktı metni seçilebilir/aranabilir; sayfa numarası, üst/alt bilgi, listeler,
+  tablolar (iç içe ve birleşik hücreler), PNG/JPEG görseller desteklenir.
 - Araç çubuğu: geri al/ileri al, biçim, font, punto, renk, hizalama, görsel
   boyutlandırma, görsel/tablo/paragraf/sayfa sonu, taşı/sil, zoom.
 - **Şablon** doğrudan modelden resmî yazı iskeleti açar; UDF turu yoktur.
@@ -135,6 +141,11 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 - Editör, tablo hücresi içindeki iç içe tabloyu görsel olarak göstermez; model
   ve yazıcı bu yapıyı korur.
 - Karışık sayfa yönü / bölüm bazlı sayfa ayarları henüz yok.
+- PDF çıktısı düzenleyici önizlemesine yakındır ama birebir değildir:
+  `pageNumber-spec` hâlâ opak olduğu için sayfa numarası ortalanır; tablo
+  başlık satırı sayfa geçişinde yinelenmez; `rowSpan` hücresi sayfa sınırını
+  aşarsa bölünmez; GIF/SVG gömülmez (yer tutucu metin yazılır); tam iki yana
+  yaslama için Türkçe heceleme yoktur. DOCX dışa aktarma henüz yoktur.
 - Büyük rapor performansı: 1.326 blok ve 120 tablo için yazma ~33 ms, okuma ve
   dönüştürme ~89 ms (Node, sentetik ölçüm).
 
@@ -163,3 +174,7 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
    `samples/` yalnız yerel inceleme içindir.
 6. **Yayın/sürdürülebilirlik:** `v*` etiketiyle release, `CHANGELOG.md`, repo
    içi Playwright e2e (`pnpm e2e`), issue/PR şablonları.
+7. **Dışa aktarma:** Tarayıcı içi PDF tamamlandı (`packages/pdf`, **PDF**
+   düğmesi). Kalan: DOCX çıktısı (`docx` paketiyle), tablo başlık satırının
+   sayfa geçişinde yinelenmesi ve `rowSpan` hücrelerinin sayfa sınırında
+   güvenli bölünmesi.

@@ -1,0 +1,1031 @@
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
+import type {
+  DocumentBlock,
+  ImageBlock,
+  PageSectionAttributes,
+  ParagraphBlock,
+  ParagraphRun,
+  TableBlock,
+  TableBorder,
+  TableBorderEdge,
+  TableCell,
+  TextAlignment,
+  TextMarks,
+  UdfDocument
+} from "@udf-js/core";
+import type { PdfFontSet } from "./fonts.js";
+
+export interface WritePdfOptions {
+  fonts: PdfFontSet;
+  title?: string;
+  author?: string;
+  subject?: string;
+  keywords?: string[];
+  defaultFontFamily?: string;
+  defaultFontSize?: number;
+  defaultLineSpacing?: number;
+  defaultColor?: string;
+}
+
+interface FontFamily {
+  regular: PDFFont;
+  bold: PDFFont;
+  italic: PDFFont;
+  boldItalic: PDFFont;
+}
+
+interface Fonts {
+  serif: FontFamily;
+  sans: FontFamily;
+  fallback: PDFFont | null;
+}
+
+interface ResolvedOptions {
+  defaultFontFamily: string;
+  defaultFontSize: number;
+  defaultLineSpacing: number;
+  defaultColor: string;
+}
+
+interface RunStyle {
+  font: PDFFont;
+  size: number;
+  color: RGB;
+  background?: RGB;
+  underline: boolean;
+  strike: boolean;
+  rise: number;
+  /** Font size before super/subscript scaling; used for line height. */
+  lineSize: number;
+}
+
+interface Token {
+  kind: "word" | "space" | "tab";
+  text: string;
+  width: number;
+  style: RunStyle;
+}
+
+interface LaidToken extends Token {
+  drawWidth: number;
+}
+
+interface Line {
+  tokens: LaidToken[];
+  width: number;
+  height: number;
+  maxSize: number;
+  areaLeft: number;
+  areaRight: number;
+  available: number;
+  hardBreak: boolean;
+  alignment: TextAlignment;
+}
+
+type Op =
+  | { kind: "text"; x: number; y: number; text: string; font: PDFFont; size: number; color: RGB }
+  | { kind: "rect"; x: number; y: number; width: number; height: number; color?: RGB; borderColor?: RGB; borderWidth?: number; dashArray?: number[] }
+  | { kind: "line"; x1: number; y1: number; x2: number; y2: number; thickness: number; color: RGB; dashArray?: number[] }
+  | { kind: "image"; x: number; y: number; width: number; height: number; image: PDFImage };
+
+interface LayoutContext {
+  doc: UdfDocument;
+  fonts: Fonts;
+  options: ResolvedOptions;
+  imageCache: Map<string, PDFImage | null>;
+  ops: Op[];
+  left: number;
+  width: number;
+  y: number;
+  top: number;
+  bottom: number;
+  paginate: boolean;
+  bodyTop: number;
+  bodyBottom: number;
+  addPage: () => Op[];
+  numberCounters: Map<string, number>;
+  lastListKey: string | null;
+  totalPages: number;
+}
+
+interface Surface {
+  pdf: PDFDocument;
+  pages: PDFPage[];
+  ops: Op[][];
+}
+
+const PAD_X = 5;
+const PAD_Y = 4;
+const LIST_INDENT = 18;
+const LIST_MARKER_GAP = 6;
+const DEFAULT_TAB = 36;
+const PT_PER_PX = 0.75;
+
+const fontCharCache = new WeakMap<PDFFont, Set<number>>();
+
+function characterSet(font: PDFFont): Set<number> {
+  let set = fontCharCache.get(font);
+  if (!set) {
+    set = new Set(font.getCharacterSet());
+    fontCharCache.set(font, set);
+  }
+  return set;
+}
+
+interface TextSegment {
+  text: string;
+  font: PDFFont;
+}
+
+function segmentText(text: string, primary: PDFFont, fallback: PDFFont | null): TextSegment[] {
+  const primarySet = characterSet(primary);
+  const fallbackSet = fallback ? characterSet(fallback) : null;
+  const segments: TextSegment[] = [];
+  let current: PDFFont | null = null;
+  let buffer = "";
+
+  const flush = () => {
+    if (!buffer) return;
+    segments.push({ text: buffer, font: current! });
+    buffer = "";
+  };
+
+  for (const raw of text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ")) {
+    let char = raw === "\n" ? " " : raw;
+    const codePoint = char.codePointAt(0)!;
+    if (codePoint === 0x200b || codePoint === 0xfeff) continue;
+    let font = primary;
+    if (!primarySet.has(codePoint)) {
+      if (fallbackSet?.has(codePoint)) font = fallback!;
+      else char = "?";
+    }
+    if (font !== current && buffer) flush();
+    current = font;
+    buffer += char;
+  }
+  flush();
+  return segments;
+}
+
+export function hexToRgb(value: string | undefined): RGB | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
+  if (/^-?\d+$/.test(trimmed)) {
+    const numeric = Number(trimmed) >>> 0;
+    return rgb(((numeric >>> 16) & 0xff) / 255, ((numeric >>> 8) & 0xff) / 255, (numeric & 0xff) / 255);
+  }
+  let hex = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
+  if (hex.length === 3) hex = hex.split("").map((part) => part + part).join("");
+  if (hex.length === 8) hex = hex.slice(2);
+  if (hex.length !== 6) return undefined;
+  const numeric = Number.parseInt(hex, 16);
+  if (Number.isNaN(numeric)) return undefined;
+  return rgb(((numeric >>> 16) & 0xff) / 255, ((numeric >>> 8) & 0xff) / 255, (numeric & 0xff) / 255);
+}
+
+function familyKind(name: string | undefined): "serif" | "sans" {
+  if (!name) return "serif";
+  const normalized = name.toLowerCase();
+  if (/(mono|courier|consolas)/.test(normalized)) return "sans";
+  if (/(arial|calibri|verdana|tahoma|helvetica|sans)/.test(normalized)) return "sans";
+  return "serif";
+}
+
+function resolveStyle(marks: TextMarks | undefined, fonts: Fonts, options: ResolvedOptions): RunStyle {
+  const family = familyKind(marks?.fontFamily ?? options.defaultFontFamily);
+  const bold = marks?.bold === true;
+  const italic = marks?.italic === true;
+  const faces = fonts[family];
+  const font = bold ? (italic ? faces.boldItalic : faces.bold) : italic ? faces.italic : faces.regular;
+  const lineSize = marks?.fontSize && marks.fontSize > 0 ? marks.fontSize : options.defaultFontSize;
+  const superscript = marks?.superscript === true;
+  const subscript = marks?.subscript === true && !superscript;
+  const size = superscript || subscript ? lineSize * 0.65 : lineSize;
+  const rise = superscript ? lineSize * 0.33 : subscript ? -lineSize * 0.2 : 0;
+  return {
+    font,
+    size,
+    color: hexToRgb(marks?.color) ?? hexToRgb(options.defaultColor)!,
+    background: hexToRgb(marks?.background),
+    underline: marks?.underline === true,
+    strike: marks?.strikethrough === true,
+    rise,
+    lineSize
+  };
+}
+
+function tokenize(block: ParagraphBlock, ctx: LayoutContext): Token[] {
+  const tokens: Token[] = [];
+  const fallbackStyle = resolveStyle(undefined, ctx.fonts, ctx.options);
+  for (const run of block.runs ?? []) {
+    if (run.type === "tab") {
+      tokens.push({ kind: "tab", text: "\t", width: 0, style: fallbackStyle });
+      continue;
+    }
+    const style = resolveStyle(run.marks, ctx.fonts, ctx.options);
+    for (const segment of segmentText(run.text ?? "", style.font, ctx.fonts.fallback)) {
+      const segmentStyle = segment.font === style.font ? style : { ...style, font: segment.font };
+      for (const part of segment.text.split(/(\s+)/)) {
+        if (!part) continue;
+        const space = /^\s+$/.test(part);
+        tokens.push({
+          kind: space ? "space" : "word",
+          text: part,
+          width: segmentStyle.font.widthOfTextAtSize(part, segmentStyle.size),
+          style: segmentStyle
+        });
+      }
+    }
+  }
+  return tokens;
+}
+
+function splitToken(token: Token, maxWidth: number): [LaidToken, Token] {
+  const chars = Array.from(token.text);
+  let head = "";
+  let headWidth = 0;
+  let index = 0;
+  for (; index < chars.length; index += 1) {
+    const width = token.style.font.widthOfTextAtSize(chars[index], token.style.size);
+    if (head && headWidth + width > maxWidth) break;
+    head += chars[index];
+    headWidth += width;
+  }
+  if (!head) {
+    head = chars[0] ?? "";
+    headWidth = token.style.font.widthOfTextAtSize(head, token.style.size);
+    index = 1;
+  }
+  const tail = chars.slice(index).join("");
+  return [
+    { ...token, text: head, width: headWidth, drawWidth: headWidth },
+    { ...token, text: tail, width: token.style.font.widthOfTextAtSize(tail, token.style.size) }
+  ];
+}
+
+function tabWidth(currentWidth: number, stops: number[]): number {
+  const nextStop = stops.filter((stop) => stop > currentWidth).sort((a, b) => a - b)[0];
+  if (nextStop !== undefined) return nextStop - currentWidth;
+  return Math.floor(currentWidth / DEFAULT_TAB + 1) * DEFAULT_TAB - currentWidth;
+}
+
+function buildLines(
+  tokens: Token[],
+  areaLeft: number,
+  areaRight: number,
+  firstIndent: number,
+  lineSpacing: number,
+  tabStops: number[],
+  alignment: TextAlignment
+): Line[] {
+  const lines: Line[] = [];
+  let current: LaidToken[] = [];
+  let width = 0;
+  let maxSize = 0;
+  let firstLine = true;
+  const lineLeft = () => areaLeft + (firstLine ? firstIndent : 0);
+  const availableWidth = () => Math.max(1, areaRight - lineLeft());
+
+  const emit = (hardBreak: boolean) => {
+    while (current.length && current[current.length - 1].kind === "space") {
+      width -= current[current.length - 1].drawWidth;
+      current.pop();
+    }
+    if (!current.length) {
+      firstLine = false;
+      return;
+    }
+    lines.push({
+      tokens: current,
+      width,
+      height: Math.max(maxSize, 1) * lineSpacing,
+      maxSize,
+      areaLeft: lineLeft(),
+      areaRight,
+      available: availableWidth(),
+      hardBreak,
+      alignment
+    });
+    current = [];
+    width = 0;
+    maxSize = 0;
+    firstLine = false;
+  };
+
+  const pushWord = (token: Token) => {
+    let remaining = token;
+    while (remaining.width > availableWidth() && current.length === 0) {
+      const [head, tail] = splitToken(remaining, availableWidth());
+      current.push(head);
+      width += head.drawWidth;
+      maxSize = Math.max(maxSize, head.style.lineSize);
+      emit(true);
+      remaining = tail;
+      if (!remaining.text) return;
+    }
+    current.push({ ...remaining, drawWidth: remaining.width });
+    width += remaining.width;
+    maxSize = Math.max(maxSize, remaining.style.lineSize);
+  };
+
+  for (const token of tokens) {
+    if (token.kind === "space") {
+      if (!current.length) continue;
+      current.push({ ...token, drawWidth: token.width });
+      width += token.width;
+      continue;
+    }
+    if (token.kind === "tab") {
+      const gap = tabWidth(width, tabStops);
+      current.push({ ...token, drawWidth: gap });
+      width += gap;
+      continue;
+    }
+    if (width + token.width <= availableWidth() || current.length === 0) {
+      pushWord(token);
+    } else {
+      emit(false);
+      pushWord(token);
+    }
+  }
+  emit(true);
+  return lines;
+}
+
+function addLine(ctx: LayoutContext, x1: number, y1: number, x2: number, y2: number, thickness: number, color: RGB, dashArray?: number[]): void {
+  ctx.ops.push({ kind: "line", x1, y1, x2, y2, thickness, color, ...(dashArray ? { dashArray } : {}) });
+}
+
+function addRect(
+  ctx: LayoutContext,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  color: RGB | undefined,
+  borderColor?: RGB,
+  borderWidth?: number,
+  dashArray?: number[]
+): void {
+  ctx.ops.push({
+    kind: "rect",
+    x,
+    y,
+    width,
+    height,
+    ...(color ? { color } : {}),
+    ...(borderColor ? { borderColor } : {}),
+    ...(borderWidth ? { borderWidth } : {}),
+    ...(dashArray ? { dashArray } : {})
+  });
+}
+
+function newPage(ctx: LayoutContext): void {
+  if (!ctx.paginate) return;
+  ctx.ops = ctx.addPage();
+  ctx.y = ctx.bodyTop;
+}
+
+function ensureSpace(ctx: LayoutContext, height: number): void {
+  if (!ctx.paginate) return;
+  if (ctx.y - height < ctx.bottom && ctx.y < ctx.top - 0.01) newPage(ctx);
+}
+
+function drawLineTokens(line: Line, baseline: number, ctx: LayoutContext): void {
+  let x: number;
+  switch (line.alignment) {
+    case "right":
+      x = line.areaRight - line.width;
+      break;
+    case "center":
+      x = line.areaLeft + (line.areaRight - line.areaLeft - line.width) / 2;
+      break;
+    default:
+      x = line.areaLeft;
+      break;
+  }
+  for (const token of line.tokens) {
+    if (token.kind !== "space" && token.kind !== "tab") {
+      const style = token.style;
+      const y = baseline + style.rise;
+      if (style.background) {
+        addRect(ctx, x, y - style.size * 0.28, token.drawWidth, style.size * 1.15, style.background);
+      }
+      ctx.ops.push({ kind: "text", x, y, text: token.text, font: style.font, size: style.size, color: style.color });
+      if (style.underline) {
+        addLine(ctx, x, y - style.size * 0.12, x + token.drawWidth, y - style.size * 0.12, Math.max(0.5, style.size / 22), style.color);
+      }
+      if (style.strike) {
+        addLine(ctx, x, y + style.size * 0.28, x + token.drawWidth, y + style.size * 0.28, Math.max(0.5, style.size / 22), style.color);
+      }
+    }
+    x += token.drawWidth;
+  }
+}
+
+function toRoman(value: number): string {
+  const pairs: Array<[number, string]> = [
+    [1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"],
+    [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]
+  ];
+  let remaining = value;
+  let result = "";
+  for (const [amount, glyph] of pairs) {
+    while (remaining >= amount) {
+      result += glyph;
+      remaining -= amount;
+    }
+  }
+  return result;
+}
+
+function toAlpha(value: number): string {
+  let remaining = value;
+  let result = "";
+  while (remaining > 0) {
+    remaining -= 1;
+    result = String.fromCharCode(65 + (remaining % 26)) + result;
+    remaining = Math.floor(remaining / 26);
+  }
+  return result;
+}
+
+function listMarker(block: ParagraphBlock, ctx: LayoutContext): string | null {
+  if (block.bulleted) {
+    const type = block.bulletType ?? "";
+    if (type.includes("SQUARE")) return "▪";
+    if (type.includes("CIRCLE")) return "○";
+    return "•";
+  }
+  if (!block.numbered) return null;
+  const key = block.listId !== undefined ? `id:${block.listId}` : `level:${block.listLevel ?? 0}`;
+  if (ctx.lastListKey !== key) ctx.numberCounters.set(key, 0);
+  const next = (ctx.numberCounters.get(key) ?? 0) + 1;
+  ctx.numberCounters.set(key, next);
+  ctx.lastListKey = key;
+  const type = block.numberType ?? "";
+  if (type.includes("ROMAN")) return `${toRoman(next)}.`;
+  if (type.includes("ALPHA")) return `${toAlpha(next)}.`;
+  return `${next}.`;
+}
+
+function layoutParagraph(block: ParagraphBlock, ctx: LayoutContext): void {
+  const tokens = tokenize(block, ctx);
+  const isList = block.bulleted === true || block.numbered === true;
+  const markerText = listMarker(block, ctx);
+  if (!isList) ctx.lastListKey = null;
+
+  const firstRun = block.runs?.find((run): run is Extract<ParagraphRun, { type: "text" }> => run.type === "text");
+  const markerStyle = resolveStyle(firstRun?.marks, ctx.fonts, ctx.options);
+  const markerSegments = markerText ? segmentText(markerText, markerStyle.font, ctx.fonts.fallback) : [];
+  const markerWidth = markerSegments.length
+    ? markerSegments.reduce((sum, segment) => sum + segment.font.widthOfTextAtSize(segment.text, markerStyle.size), 0) + LIST_MARKER_GAP
+    : 0;
+
+  const baseIndent = (block.leftIndent ?? 0) + (block.listLevel ?? 0) * LIST_INDENT;
+  const areaLeft = ctx.left + baseIndent + markerWidth;
+  const areaRight = ctx.left + ctx.width - (block.rightIndent ?? 0);
+  const firstIndent = block.firstLineIndent ?? 0;
+  const lineSpacing = block.lineSpacing ?? ctx.options.defaultLineSpacing;
+  const tabStops = (block.tabStops ?? []).map((stop) => stop.position);
+
+  const lines = buildLines(
+    tokens,
+    areaLeft,
+    areaRight,
+    firstIndent,
+    lineSpacing,
+    tabStops,
+    block.alignment ?? "left"
+  );
+
+  if (!lines.length) {
+    lines.push({
+      tokens: [],
+      width: 0,
+      height: ctx.options.defaultFontSize * lineSpacing,
+      maxSize: ctx.options.defaultFontSize,
+      areaLeft: areaLeft + firstIndent,
+      areaRight,
+      available: Math.max(1, areaRight - areaLeft - firstIndent),
+      hardBreak: true,
+      alignment: block.alignment ?? "left"
+    });
+  }
+
+  const justify = (block.alignment ?? "left") === "justify";
+  lines.forEach((line, index) => {
+    const isLast = index === lines.length - 1;
+    if (!justify || isLast || line.hardBreak) return;
+    const spaces = line.tokens.filter((token) => token.kind === "space");
+    const extra = line.available - line.width;
+    if (!spaces.length || extra <= 0) return;
+    const addition = extra / spaces.length;
+    for (const space of spaces) space.drawWidth += addition;
+    line.width = line.available;
+  });
+
+  const spaceBefore = block.spaceBefore ?? 0;
+  if (spaceBefore > 0 && ctx.y < ctx.top - 0.5) ctx.y -= spaceBefore;
+
+  let markerDrawn = false;
+  for (const line of lines) {
+    ensureSpace(ctx, line.height);
+    const baseline = ctx.y - line.maxSize * 0.8;
+    if (markerSegments.length && !markerDrawn) {
+      let markerX = ctx.left + baseIndent;
+      for (const segment of markerSegments) {
+        ctx.ops.push({
+          kind: "text",
+          x: markerX,
+          y: baseline,
+          text: segment.text,
+          font: segment.font,
+          size: markerStyle.size,
+          color: markerStyle.color
+        });
+        markerX += segment.font.widthOfTextAtSize(segment.text, markerStyle.size);
+      }
+      markerDrawn = true;
+    }
+    drawLineTokens(line, baseline, ctx);
+    ctx.y -= line.height;
+  }
+
+  const spaceAfter = block.spaceAfter ?? 0;
+  if (spaceAfter > 0) ctx.y -= spaceAfter;
+}
+
+function columnWidths(table: TableBlock, width: number): number[] {
+  const rowColumns = table.rows.reduce(
+    (max, row) => Math.max(max, row.cells.reduce((sum, cell) => sum + (cell.colSpan ?? 1), 0)),
+    0
+  );
+  const count = Math.max(1, table.columnWidths?.length ?? 0, rowColumns);
+  const raw = table.columnWidths?.length ? [...table.columnWidths] : [];
+  while (raw.length < count) raw.push(raw[0] ?? 1);
+  const total = raw.reduce((sum, value) => sum + value, 0);
+  if (!total) return Array(count).fill(width / count);
+  return raw.map((value) => (value / total) * width);
+}
+
+interface GridCell {
+  cell: TableCell;
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+}
+
+function buildGrid(table: TableBlock, columns: number): Array<Array<GridCell | null>> {
+  const grid: Array<Array<GridCell | null>> = table.rows.map(() => Array<GridCell | null>(columns).fill(null));
+  table.rows.forEach((row, rowIndex) => {
+    let column = 0;
+    for (const cell of row.cells) {
+      while (column < columns && grid[rowIndex][column]) column += 1;
+      if (column >= columns) break;
+      const rowSpan = Math.max(1, Math.min(cell.rowSpan ?? 1, table.rows.length - rowIndex));
+      const colSpan = Math.max(1, Math.min(cell.colSpan ?? 1, columns - column));
+      const entry: GridCell = { cell, row: rowIndex, col: column, rowSpan, colSpan };
+      for (let r = rowIndex; r < rowIndex + rowSpan; r += 1) {
+        for (let c = column; c < column + colSpan; c += 1) grid[r][c] = entry;
+      }
+      column += colSpan;
+    }
+  });
+  return grid;
+}
+
+function edgeBorder(cell: TableCell, table: TableBlock, edge: TableBorderEdge): TableBorder | undefined {
+  const specific = cell.borders?.[edge];
+  if (specific) return { ...specific, edges: [edge] };
+  const shared = cell.border ?? table.border;
+  if (!shared) return undefined;
+  if (shared.edges && !shared.edges.includes(edge)) return undefined;
+  return shared;
+}
+
+function drawBorder(ctx: LayoutContext, x1: number, y1: number, x2: number, y2: number, border: TableBorder | undefined): void {
+  if (!border || border.style === "none" || border.width <= 0) return;
+  const color = hexToRgb(border.color) ?? rgb(0.29, 0.33, 0.4);
+  const width = border.width;
+  if (border.style === "double") {
+    const offset = Math.max(0.8, width);
+    if (x1 === x2) {
+      addLine(ctx, x1 - offset / 2, y1, x2 - offset / 2, y2, width / 2, color);
+      addLine(ctx, x1 + offset / 2, y1, x2 + offset / 2, y2, width / 2, color);
+    } else {
+      addLine(ctx, x1, y1 - offset / 2, x2, y2 - offset / 2, width / 2, color);
+      addLine(ctx, x1, y1 + offset / 2, x2, y2 + offset / 2, width / 2, color);
+    }
+    return;
+  }
+  const dashArray =
+    border.style === "dashed" ? [width * 4, width * 3] : border.style === "dotted" ? [width, width * 2] : undefined;
+  addLine(ctx, x1, y1, x2, y2, width, color, dashArray);
+}
+
+function measureBlocks(blocks: DocumentBlock[], width: number, parent: LayoutContext): number {
+  if (!blocks.length) return 0;
+  const ctx: LayoutContext = {
+    ...parent,
+    ops: [],
+    left: 0,
+    width: Math.max(1, width),
+    y: 0,
+    top: 0,
+    bottom: -Infinity,
+    paginate: false,
+    bodyTop: 0,
+    bodyBottom: -Infinity,
+    addPage: () => [],
+    numberCounters: new Map(parent.numberCounters),
+    lastListKey: parent.lastListKey
+  };
+  layoutBlocks(blocks, ctx);
+  return Math.max(0, -ctx.y);
+}
+
+function layoutTable(block: TableBlock, ctx: LayoutContext): void {
+  if (!block.rows.length) return;
+  const widths = columnWidths(block, ctx.width);
+  const grid = buildGrid(block, widths.length);
+  const heights = block.rows.map((row) => row.height ?? 0);
+  const seen = new Set<GridCell>();
+
+  for (const row of grid) {
+    for (const entry of row) {
+      if (!entry || seen.has(entry)) continue;
+      seen.add(entry);
+      const cellWidth = widths.slice(entry.col, entry.col + entry.colSpan).reduce((sum, value) => sum + value, 0);
+      const contentHeight = measureBlocks(entry.cell.blocks, Math.max(1, cellWidth - PAD_X * 2), ctx) + PAD_Y * 2;
+      const share = contentHeight / entry.rowSpan;
+      for (let r = entry.row; r < entry.row + entry.rowSpan; r += 1) {
+        heights[r] = Math.max(heights[r], share);
+      }
+    }
+  }
+
+  const minimumRowHeight = ctx.options.defaultFontSize * ctx.options.defaultLineSpacing + PAD_Y * 2;
+  for (let index = 0; index < heights.length; index += 1) {
+    heights[index] = Math.max(heights[index], minimumRowHeight);
+  }
+
+  const tableLeft = ctx.left;
+  let rowTop = ctx.y;
+
+  for (let rowIndex = 0; rowIndex < block.rows.length; rowIndex += 1) {
+    ensureSpace(ctx, heights[rowIndex]);
+    rowTop = ctx.y;
+
+    const starting = new Map<string, GridCell>();
+    for (const entry of grid[rowIndex]) {
+      if (entry && entry.row === rowIndex) starting.set(`${entry.row}:${entry.col}`, entry);
+    }
+
+    for (const entry of starting.values()) {
+      const cellX = tableLeft + widths.slice(0, entry.col).reduce((sum, value) => sum + value, 0);
+      const cellWidth = widths.slice(entry.col, entry.col + entry.colSpan).reduce((sum, value) => sum + value, 0);
+      const cellHeight = heights.slice(entry.row, entry.row + entry.rowSpan).reduce((sum, value) => sum + value, 0);
+      const cellBottom = rowTop - cellHeight;
+      const fill = hexToRgb(entry.cell.backgroundColor);
+      if (fill) addRect(ctx, cellX, cellBottom, cellWidth, cellHeight, fill);
+
+      drawBorder(ctx, cellX, rowTop, cellX + cellWidth, rowTop, edgeBorder(entry.cell, block, "top"));
+      drawBorder(ctx, cellX + cellWidth, rowTop, cellX + cellWidth, cellBottom, edgeBorder(entry.cell, block, "right"));
+      drawBorder(ctx, cellX, cellBottom, cellX + cellWidth, cellBottom, edgeBorder(entry.cell, block, "bottom"));
+      drawBorder(ctx, cellX, rowTop, cellX, cellBottom, edgeBorder(entry.cell, block, "left"));
+    }
+
+    for (const entry of starting.values()) {
+      const cellX = tableLeft + widths.slice(0, entry.col).reduce((sum, value) => sum + value, 0);
+      const cellWidth = widths.slice(entry.col, entry.col + entry.colSpan).reduce((sum, value) => sum + value, 0);
+      const cellHeight = heights.slice(entry.row, entry.row + entry.rowSpan).reduce((sum, value) => sum + value, 0);
+      const cellBottom = rowTop - cellHeight;
+      const innerWidth = Math.max(1, cellWidth - PAD_X * 2);
+      const contentHeight = measureBlocks(entry.cell.blocks, innerWidth, ctx);
+      let contentTop = rowTop - PAD_Y;
+      if (entry.cell.verticalAlign === "middle") contentTop = rowTop - (cellHeight - contentHeight) / 2;
+      else if (entry.cell.verticalAlign === "bottom") contentTop = cellBottom + PAD_Y + contentHeight;
+
+      const cellCtx: LayoutContext = {
+        ...ctx,
+        left: cellX + PAD_X,
+        width: innerWidth,
+        y: contentTop,
+        top: rowTop - PAD_Y,
+        bottom: cellBottom + PAD_Y,
+        paginate: false,
+        numberCounters: new Map(ctx.numberCounters),
+        lastListKey: ctx.lastListKey
+      };
+      layoutBlocks(entry.cell.blocks, cellCtx);
+    }
+
+    ctx.y = rowTop - heights[rowIndex];
+  }
+
+  ctx.y -= 6;
+}
+
+function isPng(data: Uint8Array): boolean {
+  return data.length > 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47;
+}
+
+function isJpeg(data: Uint8Array): boolean {
+  return data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+}
+
+function layoutImage(block: ImageBlock, ctx: LayoutContext): void {
+  const image = ctx.imageCache.get(block.assetId);
+  if (!image) {
+    const style = resolveStyle(undefined, ctx.fonts, ctx.options);
+    const segments = segmentText(block.alt ?? "[Görsel]", style.font, ctx.fonts.fallback);
+    ensureSpace(ctx, style.lineSize * 1.4);
+    let x = ctx.left;
+    const baseline = ctx.y - style.lineSize * 0.8;
+    for (const segment of segments) {
+      ctx.ops.push({ kind: "text", x, y: baseline, text: segment.text, font: segment.font, size: style.size, color: style.color });
+      x += segment.font.widthOfTextAtSize(segment.text, style.size);
+    }
+    ctx.y -= style.lineSize * 1.4;
+    return;
+  }
+
+  let width = block.width;
+  let height = block.height;
+  if (width && !height) height = (width * image.height) / image.width;
+  if (height && !width) width = (height * image.width) / image.height;
+  if (!width && !height) {
+    width = image.width * PT_PER_PX;
+    height = image.height * PT_PER_PX;
+  }
+  if (!width || !height) return;
+
+  if (width > ctx.width) {
+    height *= ctx.width / width;
+    width = ctx.width;
+  }
+  const pageHeight = ctx.top - ctx.bottom;
+  if (height > pageHeight) {
+    width *= pageHeight / height;
+    height = pageHeight;
+  }
+
+  ensureSpace(ctx, height);
+  ctx.ops.push({ kind: "image", x: ctx.left, y: ctx.y - height, width, height, image });
+  ctx.y -= height;
+}
+
+function layoutBlocks(blocks: DocumentBlock[], ctx: LayoutContext): void {
+  for (const block of blocks) {
+    switch (block.type) {
+      case "paragraph":
+        layoutParagraph(block, ctx);
+        break;
+      case "pageBreak":
+        newPage(ctx);
+        break;
+      case "table":
+        layoutTable(block, ctx);
+        break;
+      case "image":
+        layoutImage(block, ctx);
+        break;
+    }
+  }
+}
+
+function pageNumberBlock(attributes: PageSectionAttributes, pageNumber: number): ParagraphBlock | null {
+  if (!attributes["pageNumber-spec"]) return null;
+  const before = attributes["pageNumber-foreStr"] ?? "";
+  const after = attributes["pageNumber-afterStr"] ?? "";
+  const text = `${before}${pageNumber}${after}`;
+  if (!text) return null;
+  const marks: TextMarks = {
+    fontFamily: attributes["pageNumber-fontFace"] ?? "Arial",
+    fontSize: Number(attributes["pageNumber-fontSize"]) || 10,
+    bold: attributes["pageNumber-fontBold"] === "true",
+    italic: attributes["pageNumber-fontItalic"] === "true"
+  };
+  const color = attributes["pageNumber-color"];
+  if (color !== undefined) marks.color = color;
+  return { type: "paragraph", alignment: "center", runs: [{ type: "text", text, marks }] };
+}
+
+function pageStartNumber(document: UdfDocument): number {
+  const raw = document.footerAttributes["pageNumber-pageStartNumStr"] ?? document.headerAttributes["pageNumber-pageStartNumStr"];
+  const parsed = Number.parseInt(raw ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+function sectionBlocks(blocks: DocumentBlock[], attributes: PageSectionAttributes, pageNumber: number): DocumentBlock[] {
+  const number = pageNumberBlock(attributes, pageNumber);
+  return number ? [...blocks, number] : [...blocks];
+}
+
+async function embedFonts(pdf: PDFDocument, set: PdfFontSet): Promise<Fonts> {
+  pdf.registerFontkit(fontkit);
+  const embed = (bytes: Uint8Array) => pdf.embedFont(bytes, { subset: true });
+  const [serifRegular, serifBold, serifItalic, serifBoldItalic, sansRegular, sansBold, sansItalic, sansBoldItalic, fallback] =
+    await Promise.all([
+      embed(set.serifRegular),
+      embed(set.serifBold),
+      embed(set.serifItalic),
+      embed(set.serifBoldItalic),
+      embed(set.sansRegular),
+      embed(set.sansBold),
+      embed(set.sansItalic),
+      embed(set.sansBoldItalic),
+      set.fallback ? embed(set.fallback) : Promise.resolve(null)
+    ]);
+  return {
+    serif: { regular: serifRegular, bold: serifBold, italic: serifItalic, boldItalic: serifBoldItalic },
+    sans: { regular: sansRegular, bold: sansBold, italic: sansItalic, boldItalic: sansBoldItalic },
+    fallback
+  };
+}
+
+async function embedAssets(pdf: PDFDocument, document: UdfDocument): Promise<Map<string, PDFImage | null>> {
+  const cache = new Map<string, PDFImage | null>();
+  for (const asset of document.assets) {
+    let image: PDFImage | null = null;
+    try {
+      if (asset.mediaType.includes("png") || isPng(asset.data)) image = await pdf.embedPng(asset.data);
+      else if (/jpe?g/.test(asset.mediaType) || isJpeg(asset.data)) image = await pdf.embedJpg(asset.data);
+    } catch {
+      image = null;
+    }
+    cache.set(asset.id, image);
+  }
+  return cache;
+}
+
+function renderOps(surface: Surface): void {
+  surface.ops.forEach((ops, index) => {
+    const page = surface.pages[index];
+    if (!page) return;
+    for (const op of ops) {
+      switch (op.kind) {
+        case "text":
+          page.drawText(op.text, { x: op.x, y: op.y, size: op.size, font: op.font, color: op.color });
+          break;
+        case "rect":
+          page.drawRectangle({
+            x: op.x,
+            y: op.y,
+            width: op.width,
+            height: op.height,
+            ...(op.color ? { color: op.color } : {}),
+            ...(op.borderColor ? { borderColor: op.borderColor } : {}),
+            ...(op.borderWidth ? { borderWidth: op.borderWidth } : {}),
+            ...(op.dashArray ? { borderDashArray: op.dashArray } : {})
+          });
+          break;
+        case "line":
+          page.drawLine({
+            start: { x: op.x1, y: op.y1 },
+            end: { x: op.x2, y: op.y2 },
+            thickness: op.thickness,
+            color: op.color,
+            ...(op.dashArray ? { dashArray: op.dashArray } : {})
+          });
+          break;
+        case "image":
+          page.drawImage(op.image, { x: op.x, y: op.y, width: op.width, height: op.height });
+          break;
+      }
+    }
+  });
+}
+
+export async function writePdf(document: UdfDocument, options: WritePdfOptions): Promise<Uint8Array> {
+  const resolved: ResolvedOptions = {
+    defaultFontFamily: options.defaultFontFamily ?? "Times New Roman",
+    defaultFontSize: options.defaultFontSize ?? 11,
+    defaultLineSpacing: options.defaultLineSpacing ?? 1.35,
+    defaultColor: options.defaultColor ?? "#202020"
+  };
+
+  const pdf = await PDFDocument.create();
+  pdf.setCreator("UDF-JS");
+  pdf.setProducer("UDF-JS PDF writer");
+  if (options.title) pdf.setTitle(options.title);
+  if (options.author) pdf.setAuthor(options.author);
+  if (options.subject) pdf.setSubject(options.subject);
+  if (options.keywords?.length) pdf.setKeywords(options.keywords);
+  pdf.setCreationDate(new Date());
+
+  const fonts = await embedFonts(pdf, options.fonts);
+  const imageCache = await embedAssets(pdf, document);
+
+  const landscape = document.page.orientation === "landscape";
+  const pageWidth = landscape ? document.page.height : document.page.width;
+  const pageHeight = landscape ? document.page.width : document.page.height;
+  const margins = document.page.margins;
+  const contentLeft = margins.left;
+  const contentWidth = Math.max(1, pageWidth - margins.left - margins.right);
+
+  const surface: Surface = { pdf, pages: [], ops: [] };
+  const addPage = (): Op[] => {
+    surface.pages.push(pdf.addPage([pageWidth, pageHeight]));
+    const ops: Op[] = [];
+    surface.ops.push(ops);
+    return ops;
+  };
+
+  const baseContext: LayoutContext = {
+    doc: document,
+    fonts,
+    options: resolved,
+    imageCache,
+    ops: [],
+    left: contentLeft,
+    width: contentWidth,
+    y: 0,
+    top: 0,
+    bottom: 0,
+    paginate: false,
+    bodyTop: 0,
+    bodyBottom: 0,
+    addPage,
+    numberCounters: new Map(),
+    lastListKey: null,
+    totalPages: 1
+  };
+
+  const headerTemplate = sectionBlocks(document.header, document.headerAttributes, 1);
+  const footerTemplate = sectionBlocks(document.footer, document.footerAttributes, 1);
+  const headerHeight = headerTemplate.length ? measureBlocks(headerTemplate, contentWidth, baseContext) : 0;
+  const footerHeight = footerTemplate.length ? measureBlocks(footerTemplate, contentWidth, baseContext) : 0;
+
+  const HEADER_TOP = 12;
+  const FOOTER_BOTTOM = 12;
+  const SECTION_GAP = 6;
+  const headerTop = pageHeight - HEADER_TOP;
+  const footerBottom = FOOTER_BOTTOM;
+
+  let bodyTop = pageHeight - margins.top;
+  let bodyBottom = margins.bottom;
+  if (headerHeight > 0) bodyTop = Math.min(bodyTop, headerTop - headerHeight - SECTION_GAP);
+  if (footerHeight > 0) bodyBottom = Math.max(bodyBottom, footerBottom + footerHeight + SECTION_GAP);
+  if (bodyTop - bodyBottom < 40) {
+    bodyTop = pageHeight - margins.top;
+    bodyBottom = margins.bottom;
+  }
+
+  addPage();
+  const bodyContext: LayoutContext = {
+    ...baseContext,
+    ops: surface.ops[0],
+    y: bodyTop,
+    top: bodyTop,
+    bottom: bodyBottom,
+    paginate: true,
+    bodyTop,
+    bodyBottom
+  };
+  layoutBlocks(document.blocks, bodyContext);
+
+  const totalPages = surface.pages.length;
+  const startNumber = pageStartNumber(document);
+
+  for (let index = 0; index < totalPages; index += 1) {
+    const pageNumber = startNumber + index;
+    const ops = surface.ops[index];
+
+    if (document.header.length || document.headerAttributes["pageNumber-spec"]) {
+      const blocks = sectionBlocks(document.header, document.headerAttributes, pageNumber);
+      const headerContext: LayoutContext = {
+        ...baseContext,
+        ops,
+        y: headerTop,
+        top: headerTop,
+        bottom: headerTop - headerHeight,
+        paginate: false,
+        bodyTop: headerTop,
+        bodyBottom: headerTop - headerHeight
+      };
+      layoutBlocks(blocks, headerContext);
+    }
+
+    if (document.footer.length || document.footerAttributes["pageNumber-spec"]) {
+      const blocks = sectionBlocks(document.footer, document.footerAttributes, pageNumber);
+      const footerContext: LayoutContext = {
+        ...baseContext,
+        ops,
+        y: footerBottom + footerHeight,
+        top: footerBottom + footerHeight,
+        bottom: footerBottom,
+        paginate: false,
+        bodyTop: footerBottom + footerHeight,
+        bodyBottom: footerBottom
+      };
+      layoutBlocks(blocks, footerContext);
+    }
+  }
+
+  renderOps(surface);
+  return pdf.save();
+}

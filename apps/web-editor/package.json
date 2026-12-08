@@ -1,6 +1,6 @@
 {
   "name": "@udf-js/web-editor",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
   "dependencies": {
     "@udf-js/core": "workspace:*",
     "@udf-js/editor-adapter": "workspace:*",
+    "@udf-js/pdf": "workspace:*",
     "@udf-js/reader": "workspace:*",
     "@udf-js/renderer": "workspace:*",
     "@udf-js/templates": "workspace:*",

@@ -1,0 +1,24 @@
+{
+  "name": "@udf-js/pdf",
+  "version": "0.1.0",
+  "description": "Browser-side PDF export for the normalized UDF-JS document model.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./fonts/*": "./assets/*"
+  },
+  "files": ["dist", "assets"],
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "@udf-js/core": "workspace:*",
+    "pdf-lib": "^1.17.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist"
+  }
+}
