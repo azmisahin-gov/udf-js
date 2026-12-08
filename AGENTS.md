@@ -40,6 +40,8 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - `packages/renderer` — modeli HTML'e çevirme.
 - `packages/pdf` — modeli tarayıcıda gerçek, metin aranabilir PDF'e çevirme
   (sayfalama, tablo, görsel, üst/alt bilgi, sayfa numarası, gömülü Türkçe fontlar).
+- `packages/docx` — modeli tarayıcıda `.docx` dosyasına çevirme (paragraf/run,
+  tablo, görsel, antet/alt bilgi, sayfa numarası, sayfa sonu).
 - `packages/templates` — 6 kategoride 35 sentetik Türkçe/İngilizce belge
   şablonu (resmî yazışma, dilekçe, iş, iç yazışma/rapor, kişisel/kariyer);
   bunlardan biri sayfa numaralı **Bilirkişi Raporu** şablonudur.
@@ -61,7 +63,11 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 
 ## Editörün mevcut durumu
 
-- Üst çubuk: **Örnek**, **Şablon**, **Aç**, **Yeni**, **PDF**, **Kaydet**.
+- Üst çubuk: **Örnek**, **Şablon**, **Aç**, **Yeni**, **PDF**, **Word**, **Kaydet**.
+- **Word:** model tarayıcıda `.docx` olarak yazılır (`@udf-js/docx` + `docx`
+  paketi). Paragraf/run biçimleri, tablolar, görseller, antet/alt bilgi ve
+  sayfa numarası aktarılır. Gerçek Word liste numaralandırması, sayfa arka planı
+  ve WebP görseller desteklenmez.
 - **PDF:** model doğrudan tarayıcıda gerçek PDF'e yazılır (`@udf-js/pdf`,
   `pdf-lib` + gömülü Liberation fontları); tarayıcı yazdırma penceresi kullanılmaz.
   Çıktı metni seçilebilir/aranabilir; sayfa numarası (hizalama ve toplam sayfa

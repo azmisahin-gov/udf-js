@@ -91,6 +91,7 @@ export default function App() {
   const [issues, setIssues] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportingWord, setExportingWord] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -350,6 +351,29 @@ export default function App() {
     }
   }
 
+  async function exportWord() {
+    setExportingWord(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const { writeDocx } = await import("@udf-js/docx");
+      const bytes = await writeDocx(model, {
+        title: fileName.replace(/\.udf$/i, ""),
+        creator: "UDF-JS"
+      });
+      downloadFile(
+        bytes,
+        fileName.replace(/\.udf$/i, "") + ".docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      );
+      setMessage("Belge Word (.docx) olarak dışa aktarıldı.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Word belgesi oluşturulamadı.");
+    } finally {
+      setExportingWord(false);
+    }
+  }
+
   return (
     <main
       className={`editor-app${dragActive ? " is-dragging" : ""}`}
@@ -386,10 +410,13 @@ export default function App() {
             <input type="file" accept=".udf,application/zip,application/octet-stream" hidden onChange={handleFileChange} />
           </label>
           <button type="button" className="button" onClick={newDocument} disabled={loading}>Yeni</button>
-          <button type="button" className="button" onClick={exportPdf} disabled={saving || exporting || loading}>
+          <button type="button" className="button" onClick={exportPdf} disabled={saving || exporting || exportingWord || loading}>
             {exporting ? "PDF hazırlanıyor…" : "PDF"}
           </button>
-          <button type="button" className="button button-primary" onClick={save} disabled={saving || exporting || loading}>
+          <button type="button" className="button" onClick={exportWord} disabled={saving || exporting || exportingWord || loading}>
+            {exportingWord ? "Word hazırlanıyor…" : "Word"}
+          </button>
+          <button type="button" className="button button-primary" onClick={save} disabled={saving || exporting || exportingWord || loading}>
             {saving ? "Kaydediliyor…" : "Kaydet"}
           </button>
         </div>

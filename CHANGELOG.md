@@ -3,6 +3,18 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.3.8 — 2026-12-08
+
+### Word (DOCX) çıktısı
+
+- Yeni `@udf-js/docx` paketi: normalize modelden tarayıcıda gerçek `.docx`.
+- Paragraf/run biçimleri, girintiler, satır aralığı, tablolar, görseller
+  (PNG/JPEG/GIF/BMP), antet/alt bilgi, sayfa numarası ve sayfa sonları.
+- Editör üst çubuğuna **Word** düğmesi; paket isteğe bağlı ayrı chunk olarak
+  yüklenir.
+- Sınırlar: gerçek Word liste numaralandırması yok (işaretler metin), sayfa
+  arka planı/antet görseli yok, WebP yer tutucu.
+
 ## 0.3.7 — 2026-12-08
 
 ### PDF sayfa sınırları editöre bağlandı
