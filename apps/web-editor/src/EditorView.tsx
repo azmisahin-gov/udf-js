@@ -57,6 +57,29 @@ type InlineCommand =
 
 export type DraftStatus = "off" | "saved" | "too-large" | "error";
 
+const ZOOM_KEY = "udf-js:zoom";
+const ZOOM_FIT_KEY = "udf-js:zoom:fit";
+
+/** Kullanıcının yakınlaştırma tercihi tarayıcıda hatırlanır (25%–200%). */
+function readStoredZoom(): number {
+  try {
+    const value = Number(window.localStorage.getItem(ZOOM_KEY));
+    return Number.isFinite(value) && value >= 0.25 && value <= 2 ? value : 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** Varsayılan: sayfa genişliğine sığdır — metin okunur boyutta başlar. */
+function readStoredFitMode(): "page" | "width" | "none" {
+  try {
+    const value = window.localStorage.getItem(ZOOM_FIT_KEY);
+    return value === "page" || value === "width" || value === "none" ? value : "width";
+  } catch {
+    return "width";
+  }
+}
+
 interface EditorViewProps {
   model: UdfDocument;
   issues: string[];
@@ -325,8 +348,8 @@ export default function EditorView({
   const [selection, setSelection] = useState<Selection>(null);
   const [autoFocusIndex, setAutoFocusIndex] = useState<number | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [fitMode, setFitMode] = useState<"page" | "width" | "none">("page");
+  const [zoom, setZoom] = useState(readStoredZoom);
+  const [fitMode, setFitMode] = useState<"page" | "width" | "none">(readStoredFitMode);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
@@ -957,13 +980,22 @@ export default function EditorView({
       const fitted = fitMode === "width"
         ? availableWidth / pageWidthPx
         : Math.min(availableWidth / pageWidthPx, availableHeight / pageHeightPx);
-      setZoom(Math.min(2, Math.max(0.25, fitted)));
+      setZoom(Math.min(1, Math.max(0.25, fitted)));
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
   }, [fitMode, widthMm]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ZOOM_KEY, String(zoom));
+      window.localStorage.setItem(ZOOM_FIT_KEY, fitMode);
+    } catch {
+      /* depo kapalıysa tercih yalnızca bu oturumda geçerli */
+    }
+  }, [zoom, fitMode]);
 
   const defaultStyle = model.styles.find((style) => style.name === "hvl-default") ?? model.styles.find((style) => style.name === "default");
   const defaultFamily = defaultStyle?.fontFamily ?? "Times New Roman";
