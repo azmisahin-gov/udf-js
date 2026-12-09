@@ -107,6 +107,12 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   simge; `Ctrl+Shift+,` alt simge; `Ctrl+\` biçimi temizler; `Ctrl+F` bul ve
   değiştir panelini açar. Yazı düzenlemeleri 800 ms penceresinde tek adımda
   birleşir.
+- **Tab ve Enter:** `Tab` gerçek UDF sekme düğümü ekler (odak taşımaz);
+  `Shift+Tab` odak gezinmesini korur. `Enter` gövde, üst/alt bilgi ve tablo
+  hücresi paragraflarında yeni paragraf açar ve yeni paragrafa odaklanır.
+- **Paragraf ekle / girinti:** **Paragraf ekle** yeni paragrafı açar ve imleci
+  içine taşır; araç çubuğundaki `⇥` / `⇤` düğmeleri sol girintiyi 18 pt
+  artırır/azaltır. Ayrıntılı değerler **Paragraf** panelindedir.
 - **Bul ve değiştir:** run düzeyinde değiştirir; eşleşen metnin biçimi korunur,
   kaç değişiklik yapıldığı gösterilir.
 - **Zengin metin:** paragraflar run bazlı `<span>` olarak render edilir. Seçili
@@ -167,6 +173,9 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
 - UYAP Editör **5.4.20** (Linux/Pardus) ile boş, biçimli metin, 3×3 tablo,
   gövde görseli ve hücre içi görsel dosyaları üretilip writer çıktısıyla
   karşılaştırıldı. Tablo ve görsel iskeletleri birebir eşleşiyor.
+- **Paragraf sonu:** Writer, paragraf sonu `\n` karakterini son metin aralığına
+  dahil eder; UYAP Editör'de cümlenin son karakterine ve satır sonuna imleç
+  gelebilmesi için bu gereklidir. Tablo hücresi paragrafları da aynı kuralı izler.
 - Ayrıntılar: `docs/format-spec/uyap-uyumluluk-notlari.md`.
 - Fixture üretme akışı: `docs/format-spec/uyap-fixture-workflow.md`.
 

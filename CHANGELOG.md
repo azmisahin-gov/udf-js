@@ -3,6 +3,24 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.4.1 — 2026-12-09
+
+### Kullanıcı geri bildirimi düzeltmeleri
+
+- **Tab tuşu** artık paragrafta gerçek UDF sekme düğümü ekler; odak taşımaz.
+  `Shift+Tab` erişilebilirlik için odak gezinmesini korur.
+- **Enter** gövde, üst/alt bilgi ve tablo hücresi paragraflarında yeni paragraf
+  oluşturur; yeni paragraf otomatik odaklanır.
+- **Paragraf ekle** düğmesi yeni paragrafı ekler ve imleci içine taşır.
+- Araç çubuğuna hızlı **girinti artır/azalt** düğmeleri eklendi; hizalama
+  düğmeleri tıklanırken imleç korunur.
+- Yazarken kelime/karakter sayısı 180 ms içinde güncellenir; sayfalama odak
+  kaybında yenilenir.
+- **UYAP imleç düzeltmesi:** yazıcı, paragraf sonu `\n` karakterini son metin
+  aralığına dahil eder. Böylece UYAP Editör'de cümlenin son karakterine ve
+  satır sonuna imleç gelebilir. Tablo hücresi paragrafları da aynı kuralı kullanır.
+- Yazıcı testlerine paragraf ve hücre sonu `\n` kapsamı eklendi.
+
 ## 0.4.0 — 2026-12-09
 
 ### Tam kapsamlı düzenleme
@@ -46,7 +64,7 @@ Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numa
 - Gelen modeller normalize edilir; eksik koleksiyonlar varsayılanlarla
   tamamlanır, geçersiz modeller reddedilir. Tek görsel sınırı 96 MiB.
 - `@udf-js/editor-adapter` yeni `handoff`, `page-number`, `document` ve
-  `base64` modülleriyle genişletildi; 168 birim testi geçiyor.
+  `base64` modülleriyle genişletildi; 169 birim testi geçiyor.
 - Denetim ve eylem planı: `docs/editor-denetim-raporu.md`.
 
 ## 0.3.8 — 2026-12-08

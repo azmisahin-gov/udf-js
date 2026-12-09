@@ -30,6 +30,9 @@ version on focus and every 30 minutes; when one is ready the editor shows
 - Custom page margins in millimetres, header/footer offsets, page orientation,
   paragraph left/right/first-line indents, text highlight, table-cell background
   and vertical alignment, and table-cell merge/split.
+- **Tab** inserts a real UDF tab; **Enter** splits paragraphs in the body,
+  header/footer and table cells; **Paragraph add** and quick indent buttons keep
+  the caret in the new paragraph.
 - Automatic pagination in the editor (DOM-measured heights), paragraph splitting
   at line boundaries, table splitting at row boundaries, a real page counter,
   previous/next controls, a page picker and a page-thumbnail panel. PDF export

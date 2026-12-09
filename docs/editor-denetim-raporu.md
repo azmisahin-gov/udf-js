@@ -22,7 +22,7 @@ kullanımını doğrudan etkileyen dört boşluk öne çıktı:
    açabiliyor, kayıt öncesi model doğrulanmıyordu.
 
 Bu maddelerin tamamı giderildi; sayfa ayarları, paragraf girintileri, vurgu
-rengi, tablo hücresi biçimlendirme ve hücre birleştirme/bölme eklendi. 168 birim
+rengi, tablo hücresi biçimlendirme ve hücre birleştirme/bölme eklendi. 169 birim
 testi, typecheck ve üretim derlemesi geçiyor.
 
 ## 2. Bulgular
@@ -85,7 +85,7 @@ testi, typecheck ve üretim derlemesi geçiyor.
 
 ```bash
 pnpm typecheck   # 23 görev başarılı
-pnpm test        # 22 dosya, 168 test başarılı
+pnpm test        # 22 dosya, 169 test başarılı
 pnpm build       # 12 görev başarılı
 ```
 
@@ -98,6 +98,22 @@ Tarayıcıda elle doğrulananlar:
 - `?import` ile model, `#udf` ile fragment, iframe `postMessage` ile açma ve
   `udf-js:document-saved` ile 591 baytlık UDF geri gönderimi çalışıyor.
 - `Gönder` düğmesi yalnızca ana uygulama bağlıyken görünüyor.
+
+## 4.1 Kullanıcı geri bildirimi turu (0.4.1)
+
+Saha kullanıcısından gelen geri bildirimler üzerine ek düzeltmeler yapıldı:
+
+- **Tab tuşu** artık gerçek UDF sekme düğümü ekler; paragraf içinde odak
+  taşımaz. `Shift+Tab` erişilebilirlik için odak gezinmesini korur.
+- **Enter**, gövdeye ek olarak üst/alt bilgi ve tablo hücresi paragraflarında da
+  yeni paragraf açar; yeni paragraf otomatik odaklanır.
+- **Paragraf ekle** düğmesi yeni paragrafa imleci taşır; araç çubuğuna hızlı
+  girinti artır/azalt düğmeleri eklendi.
+- Hizalama düğmeleri tıklanırken imleç korunur; yazarken kelime/karakter sayısı
+  180 ms içinde güncellenir, sayfalama odak kaybında yenilenir.
+- **UYAP imleç sorunu:** Writer, paragraf sonu `\n` karakterini son metin
+  aralığına dahil eder. Böylece UYAP Editör'de cümlenin son karakterine ve satır
+  sonuna imleç gelebilir. Tablo hücresi paragrafları da aynı kuralı izler.
 
 ## 5. Bilinen sınırlar
 

@@ -108,7 +108,7 @@ const ZERO_WIDTH = /\u200B/gu;
 const MM_TO_PT = 72 / 25.4;
 
 function paragraphText(block: ParagraphBlock): string {
-  return block.runs.map((run) => run.text).join("").replace(ZERO_WIDTH, "");
+  return block.runs.map((run) => run.text).join("").replace(ZERO_WIDTH, "").replace(/\r?\n+$/u, "");
 }
 
 function firstMarks(block: ParagraphBlock): TextMarks | undefined {
@@ -255,6 +255,7 @@ function EditableParagraph({
   onBlur,
   onRuns,
   onSplit,
+  onAutoFocused,
   blockRef,
   textAlignLast
 }: {
@@ -267,10 +268,13 @@ function EditableParagraph({
   onBlur?: () => void;
   onRuns: (runs: ParagraphRun[]) => void;
   onSplit?: (offset: number) => void;
+  onAutoFocused?: () => void;
   blockRef?: (element: HTMLDivElement | null) => void;
   textAlignLast?: "justify";
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const onAutoFocusedRef = useRef(onAutoFocused);
+  onAutoFocusedRef.current = onAutoFocused;
   const html = runsToHtml(block.runs);
   // Uniform paragraphs keep their marks on the container so newly typed text
   // inherits them; mixed paragraphs rely on per-run spans.
@@ -293,6 +297,7 @@ function EditableParagraph({
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
+    onAutoFocusedRef.current?.();
   }, [autoFocus]);
 
   const paragraphNode = (
@@ -317,6 +322,17 @@ function EditableParagraph({
         document.execCommand("insertText", false, text);
       }}
       onKeyDown={(event) => {
+        if (event.key === "Tab" && !event.shiftKey) {
+          event.preventDefault();
+          const inserted = window.document.execCommand(
+            "insertHTML",
+            false,
+            '<span class="udf-tab" style="white-space:pre">\t</span>'
+          );
+          if (!inserted) window.document.execCommand("insertText", false, "\t");
+          onRuns(parseRunsFromElement(event.currentTarget));
+          return;
+        }
         if (event.key !== "Enter" || event.shiftKey || !onSplit) return;
         event.preventDefault();
         const selection = window.getSelection();
@@ -353,10 +369,19 @@ export default function EditorView({
   pdfPlanRef
 }: EditorViewProps) {
   const [revision, setRevision] = useState(0);
+  const [statsVersion, setStatsVersion] = useState(0);
   const [documentEpoch, setDocumentEpoch] = useState(0);
   const [selection, setSelection] = useState<Selection>(null);
   const [pageNumberTarget, setPageNumberTarget] = useState<"header" | "footer">("footer");
   const [autoFocusIndex, setAutoFocusIndex] = useState<number | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{
+    kind: "header" | "footer" | "cell";
+    index?: number;
+    tableIndex?: number;
+    row?: number;
+    cell?: number;
+    blockIndex?: number;
+  } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(readStoredZoom);
   const [fitMode, setFitMode] = useState<"page" | "width" | "none">(readStoredFitMode);
@@ -380,6 +405,7 @@ export default function EditorView({
   const [fontsReady, setFontsReady] = useState(false);
   const historyRef = useRef<EditorHistory<UdfDocument> | null>(null);
   if (!historyRef.current) historyRef.current = createEditorHistory<UdfDocument>();
+  const statsTimer = useRef<number | null>(null);
   const history = historyRef.current;
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
@@ -431,11 +457,20 @@ export default function EditorView({
     bump();
   };
 
-  // Typing updates the focused contentEditable directly, so it skips re-rendering.
+  /** Typing keeps the focused DOM intact; counts refresh without repaginating. */
+  const scheduleStats = () => {
+    if (statsTimer.current !== null) window.clearTimeout(statsTimer.current);
+    statsTimer.current = window.setTimeout(() => {
+      statsTimer.current = null;
+      setStatsVersion((value) => value + 1);
+    }, 180);
+  };
+
   const editRuns = (block: ParagraphBlock, runs: ParagraphRun[], key: string) => {
     checkpoint(`text:${key}`);
     block.runs = runs.length > 0 ? runs : [{ type: "text", text: "" }];
     onChangeRef.current?.();
+    scheduleStats();
   };
 
   const editParagraphRange = (
@@ -448,6 +483,7 @@ export default function EditorView({
     block.runs = spliceRuns(block.runs, range.start, range.end, runs);
     if (block.runs.length === 0) block.runs = [{ type: "text", text: "" }];
     onChangeRef.current?.();
+    scheduleStats();
   };
 
   const modelIdentity = useRef(model);
@@ -457,6 +493,10 @@ export default function EditorView({
     // contentEditable owns its child DOM; remount the page tree so a newly
     // adopted document cannot leave stale paragraph text behind.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (statsTimer.current !== null) {
+      window.clearTimeout(statsTimer.current);
+      statsTimer.current = null;
+    }
     measuredBlocks.current.clear();
     measuredRows.current.clear();
     blockRefs.current = [];
@@ -465,6 +505,7 @@ export default function EditorView({
     historyRef.current?.reset();
     setSelection(null);
     setAutoFocusIndex(null);
+    setFocusRequest(null);
     setPageNumberTarget("footer");
     setLocalError(null);
     setHistoryState({ canUndo: false, canRedo: false });
@@ -619,11 +660,37 @@ export default function EditorView({
     inlineFormatRef.current = applyInlineFormat;
   });
 
-  function insertBodyBlock(block: DocumentBlock, afterIndex?: number) {
+  useEffect(() => () => {
+    if (statsTimer.current !== null) window.clearTimeout(statsTimer.current);
+  }, []);
+
+  function paragraphWithRuns(source: ParagraphBlock, runs: ParagraphRun[]): ParagraphBlock {
+    return {
+      type: "paragraph",
+      ...(source.alignment ? { alignment: source.alignment } : {}),
+      ...(source.leftIndent !== undefined ? { leftIndent: source.leftIndent } : {}),
+      ...(source.rightIndent !== undefined ? { rightIndent: source.rightIndent } : {}),
+      ...(source.firstLineIndent !== undefined ? { firstLineIndent: source.firstLineIndent } : {}),
+      ...(source.lineSpacing !== undefined ? { lineSpacing: source.lineSpacing } : {}),
+      ...(source.spaceBefore !== undefined ? { spaceBefore: source.spaceBefore } : {}),
+      ...(source.spaceAfter !== undefined ? { spaceAfter: source.spaceAfter } : {}),
+      ...(source.tabStops ? { tabStops: source.tabStops } : {}),
+      ...(source.bulleted ? { bulleted: true } : {}),
+      ...(source.numbered ? { numbered: true } : {}),
+      ...(source.bulletType ? { bulletType: source.bulletType } : {}),
+      ...(source.numberType ? { numberType: source.numberType } : {}),
+      ...(source.listLevel !== undefined ? { listLevel: source.listLevel } : {}),
+      ...(source.listId !== undefined ? { listId: source.listId } : {}),
+      runs: runs.length > 0 ? runs : [{ type: "text", text: "" }]
+    };
+  }
+
+  function insertBodyBlock(block: DocumentBlock, afterIndex?: number): number {
     const index = afterIndex ?? (selection?.kind === "body" ? selection.index + 1 : model.blocks.length);
     commit(() => {
       model.blocks.splice(Math.max(0, Math.min(index, model.blocks.length)), 0, block);
     });
+    return index;
   }
 
   function splitBodyParagraph(index: number, offset: number) {
@@ -632,27 +699,42 @@ export default function EditorView({
     commit(() => {
       const [left, right] = splitRuns(block.runs, offset);
       block.runs = left.length > 0 ? left : [{ type: "text", text: "" }];
-      const next: ParagraphBlock = {
-        type: "paragraph",
-        ...(block.alignment ? { alignment: block.alignment } : {}),
-        ...(block.leftIndent !== undefined ? { leftIndent: block.leftIndent } : {}),
-        ...(block.rightIndent !== undefined ? { rightIndent: block.rightIndent } : {}),
-        ...(block.firstLineIndent !== undefined ? { firstLineIndent: block.firstLineIndent } : {}),
-        ...(block.lineSpacing !== undefined ? { lineSpacing: block.lineSpacing } : {}),
-        ...(block.spaceBefore !== undefined ? { spaceBefore: block.spaceBefore } : {}),
-        ...(block.spaceAfter !== undefined ? { spaceAfter: block.spaceAfter } : {}),
-        ...(block.tabStops ? { tabStops: block.tabStops } : {}),
-        ...(block.bulleted ? { bulleted: true } : {}),
-        ...(block.numbered ? { numbered: true } : {}),
-        ...(block.bulletType ? { bulletType: block.bulletType } : {}),
-        ...(block.numberType ? { numberType: block.numberType } : {}),
-        ...(block.listLevel !== undefined ? { listLevel: block.listLevel } : {}),
-        ...(block.listId !== undefined ? { listId: block.listId } : {}),
-        runs: right.length > 0 ? right : [{ type: "text", text: "" }]
-      };
-      model.blocks.splice(index + 1, 0, next);
+      model.blocks.splice(index + 1, 0, paragraphWithRuns(block, right));
       setSelection({ kind: "body", index: index + 1 });
       setAutoFocusIndex(index + 1);
+    });
+  }
+
+  function splitSectionParagraph(kind: "header" | "footer", index: number, offset: number) {
+    const list = kind === "header" ? model.header : model.footer;
+    const block = list[index];
+    if (block?.type !== "paragraph") return;
+    commit(() => {
+      const [left, right] = splitRuns(block.runs, offset);
+      block.runs = left.length > 0 ? left : [{ type: "text", text: "" }];
+      list.splice(index + 1, 0, paragraphWithRuns(block, right));
+      setSelection({ kind, index: index + 1 });
+      setFocusRequest({ kind, index: index + 1 });
+    });
+  }
+
+  function splitCellParagraph(
+    tableIndex: number,
+    row: number,
+    cell: number,
+    blockIndex: number,
+    offset: number
+  ) {
+    const table = model.blocks[tableIndex];
+    if (table?.type !== "table") return;
+    const cellBlock = table.rows[row]?.cells[cell]?.blocks[blockIndex];
+    if (cellBlock?.type !== "paragraph") return;
+    commit(() => {
+      const [left, right] = splitRuns(cellBlock.runs, offset);
+      cellBlock.runs = left.length > 0 ? left : [{ type: "text", text: "" }];
+      table.rows[row]!.cells[cell]!.blocks.splice(blockIndex + 1, 0, paragraphWithRuns(cellBlock, right));
+      setSelection({ kind: "cell", tableIndex, row, cell, blockIndex: blockIndex + 1 });
+      setFocusRequest({ kind: "cell", tableIndex, row, cell, blockIndex: blockIndex + 1 });
     });
   }
 
@@ -661,21 +743,37 @@ export default function EditorView({
     if (selection?.kind === "cell") {
       const table = model.blocks[selection.tableIndex];
       if (table?.type === "table") {
+        const target = {
+          tableIndex: selection.tableIndex,
+          row: selection.row,
+          cell: selection.cell,
+          blockIndex: selection.blockIndex + 1
+        };
         commit(() => {
-          table.rows[selection.row]?.cells[selection.cell]?.blocks.splice(selection.blockIndex + 1, 0, paragraph);
+          table.rows[target.row]?.cells[target.cell]?.blocks.splice(target.blockIndex, 0, paragraph);
         });
+        setSelection({ kind: "cell", ...target });
+        setFocusRequest({ kind: "cell", ...target });
         return;
       }
     }
     if (selection?.kind === "header") {
-      commit(() => { model.header.splice(selection.index + 1, 0, paragraph); });
+      const index = selection.index + 1;
+      commit(() => { model.header.splice(index, 0, paragraph); });
+      setSelection({ kind: "header", index });
+      setFocusRequest({ kind: "header", index });
       return;
     }
     if (selection?.kind === "footer") {
-      commit(() => { model.footer.splice(selection.index + 1, 0, paragraph); });
+      const index = selection.index + 1;
+      commit(() => { model.footer.splice(index, 0, paragraph); });
+      setSelection({ kind: "footer", index });
+      setFocusRequest({ kind: "footer", index });
       return;
     }
-    insertBodyBlock(paragraph);
+    const index = insertBodyBlock(paragraph);
+    setSelection({ kind: "body", index });
+    setAutoFocusIndex(index);
   }
 
   function addPageBreak() {
@@ -683,17 +781,21 @@ export default function EditorView({
   }
 
   function addHeader() {
+    const index = model.header.length;
     commit(() => {
       model.header.push(emptyParagraph());
-      setSelection({ kind: "header", index: model.header.length - 1 });
     });
+    setSelection({ kind: "header", index });
+    setFocusRequest({ kind: "header", index });
   }
 
   function addFooter() {
+    const index = model.footer.length;
     commit(() => {
       model.footer.push(emptyParagraph());
-      setSelection({ kind: "footer", index: model.footer.length - 1 });
     });
+    setSelection({ kind: "footer", index });
+    setFocusRequest({ kind: "footer", index });
   }
 
   function toggleOrientation() {
@@ -1156,7 +1258,10 @@ export default function EditorView({
       }))
     }));
   }, [pages, pdfPlanRef]);
-  const counts = countDocumentText([...model.blocks, ...model.header, ...model.footer]);
+  const counts = useMemo(
+    () => countDocumentText([...model.blocks, ...model.header, ...model.footer]),
+    [model, revision, statsVersion]
+  );
   const listMarkers = new Map<number, string>();
   {
     const counters = new Map<string, number>();
@@ -1259,8 +1364,12 @@ export default function EditorView({
               key={`${kind}-${documentEpoch}-${index}`}
               block={block}
               selected={selection?.kind === kind && selection.index === index}
+              autoFocus={focusRequest?.kind === kind && focusRequest.index === index}
+              onAutoFocused={() => setFocusRequest(null)}
               onFocus={() => setSelection({ kind, index })}
+              onBlur={() => bump()}
               onRuns={(runs) => editRuns(block, runs, `${kind}:${index}`)}
+              onSplit={(offset) => splitSectionParagraph(kind, index, offset)}
             />
           );
         }
@@ -1313,6 +1422,7 @@ export default function EditorView({
           block={fragment}
           selected={selection?.kind === "body" && selection.index === index}
           autoFocus={autoFocusIndex === index && isFirst}
+          onAutoFocused={() => setAutoFocusIndex(null)}
           placeholder={
             !isFragment && model.blocks.length === 1 && paragraphText(block).trim() === ""
               ? "Metni yazmak için tıklayın…"
@@ -1321,7 +1431,7 @@ export default function EditorView({
           listMarker={isFirst ? listMarkers.get(index) : undefined}
           textAlignLast={isLast ? undefined : "justify"}
           onFocus={() => setSelection({ kind: "body", index })}
-          onBlur={isFragment ? () => bump() : undefined}
+          onBlur={() => bump()}
           onRuns={(runs) => {
             if (paragraphRange) {
               editParagraphRange(block, paragraphRange, runs, `body:${index}:${paragraphRange.start}`);
@@ -1475,8 +1585,18 @@ export default function EditorView({
                               key={`${documentEpoch}-${index}-${rowIndex}-${cellIndex}-${cellBlockIndex}`}
                               block={cellBlock}
                               selected={cellSelected}
+                              autoFocus={
+                                focusRequest?.kind === "cell" &&
+                                focusRequest.tableIndex === index &&
+                                focusRequest.row === rowIndex &&
+                                focusRequest.cell === cellIndex &&
+                                focusRequest.blockIndex === cellBlockIndex
+                              }
+                              onAutoFocused={() => setFocusRequest(null)}
                               onFocus={() => setSelection({ kind: "cell", tableIndex: index, row: rowIndex, cell: cellIndex, blockIndex: cellBlockIndex })}
+                              onBlur={() => bump()}
                               onRuns={(runs) => editRuns(cellBlock, runs, `cell:${index}:${rowIndex}:${cellIndex}:${cellBlockIndex}`)}
+                              onSplit={(offset) => splitCellParagraph(index, rowIndex, cellIndex, cellBlockIndex, offset)}
                             />
                           );
                         }
@@ -1612,6 +1732,7 @@ export default function EditorView({
               title={{ left: "Sola hizala", center: "Ortala", right: "Sağa hizala", justify: "İki yana yasla" }[alignment]}
               aria-label={{ left: "Sola hizala", center: "Ortala", right: "Sağa hizala", justify: "İki yana yasla" }[alignment]}
               disabled={!selectedParagraph}
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => updateSelectedParagraph((block) => { block.alignment = alignment; })}
             >
               {{ left: "⬅", center: "↔", right: "➡", justify: "☰" }[alignment]}
@@ -1802,10 +1923,38 @@ export default function EditorView({
         <div className="toolbar-group">
           <button type="button" className="tool tool-wide" onClick={() => imageInput.current?.click()}>Görsel ekle</button>
           <button type="button" className="tool tool-wide" onClick={insertTable}>Tablo ekle</button>
-          <button type="button" className="tool tool-wide" onClick={addParagraph}>Paragraf</button>
+          <button type="button" className="tool tool-wide" onClick={addParagraph}>Paragraf ekle</button>
           <button type="button" className="tool tool-wide" onClick={addPageBreak}>Sayfa sonu</button>
           <button type="button" className={`tool${selectedParagraph?.bulleted ? " is-active" : ""}`} title="Madde işaretli liste" aria-label="Madde işaretli liste" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleList("bullet")}>•</button>
           <button type="button" className={`tool${selectedParagraph?.numbered ? " is-active" : ""}`} title="Numaralı liste" aria-label="Numaralı liste" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleList("number")}>1.</button>
+          <button
+            type="button"
+            className="tool"
+            title="Girintiyi artır (18 pt)"
+            aria-label="Girintiyi artır"
+            disabled={!selectedParagraph}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => updateSelectedParagraph((block) => {
+              block.leftIndent = Math.min(360, (block.leftIndent ?? 0) + 18);
+            })}
+          >
+            ⇥
+          </button>
+          <button
+            type="button"
+            className="tool"
+            title="Girintiyi azalt (18 pt)"
+            aria-label="Girintiyi azalt"
+            disabled={!selectedParagraph}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => updateSelectedParagraph((block) => {
+              const value = Math.max(0, (block.leftIndent ?? 0) - 18);
+              if (value > 0) block.leftIndent = value;
+              else delete block.leftIndent;
+            })}
+          >
+            ⇤
+          </button>
           <button type="button" className="tool tool-wide" onClick={addHeader}>Üst bilgi</button>
           <button type="button" className="tool tool-wide" onClick={addFooter}>Alt bilgi</button>
           <button type="button" className="tool tool-wide" title="Sayfa yönünü değiştir" onClick={toggleOrientation}>

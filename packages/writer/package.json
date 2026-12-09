@@ -1,6 +1,6 @@
 {
   "name": "@udf-js/writer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Experimental UDF 1.8 XML and ZIP writer for supported normalized document structures.",
   "license": "MIT",
   "type": "module",

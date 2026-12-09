@@ -41,6 +41,10 @@ boş paragraf yapısını birebir üretir.
 - **`paperOrientation`:** `1` dikey, `0` yatay.
 - **Boş paragraf:** Metin havuzunda tek `\n` bulunur; paragraf bunu
   `startOffset` + `length="1"` ile doğrudan referanslar. `\u200B` gerekmez.
+- **Paragraf sonu:** Dolu paragraflarda da paragraf sonu `\n` karakteri son
+  metin aralığına dahil edilir. UDF-JS yazıcısı, son metin run'ına `\n` ekler;
+  böylece UYAP Editör'de imleç cümlenin son karakterine ve satır sonuna
+  gelebilir. Tablo hücresi paragrafları da aynı kuralı izler.
 - **Sayfa sonu:** UYAP 5.4.20, `<page-break>` içinde tek satırlık bir paragraf
   yazar:
   `<page-break><paragraph><content startOffset="…" length="1" /></paragraph></page-break>`.

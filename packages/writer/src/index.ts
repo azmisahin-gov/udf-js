@@ -415,7 +415,18 @@ function serializeParagraph(
       contents = '<content startOffset="' + range.startOffset + '" length="1" />';
     }
   } else {
-    block.runs.forEach((run, runIndex) => {
+    const runs = block.runs.map((run) => ({ ...run }));
+    const lastRun = runs.at(-1);
+    // UYAP paragraphs own their trailing newline. Attaching it to the last
+    // text run keeps the caret reachable at the end of the sentence.
+    let needsTerminatorNode = false;
+    if (lastRun?.type === "text" && !lastRun.text.endsWith("\n")) {
+      lastRun.text += "\n";
+    } else if (lastRun && !lastRun.text.endsWith("\n")) {
+      needsTerminatorNode = true;
+    }
+
+    runs.forEach((run, runIndex) => {
       if (typeof run.text !== "string") fail("Text run content must be a string", path + ".runs[" + runIndex + "]");
       const range = pool.append(run.text);
       if (run.type === "tab") {
@@ -426,8 +437,12 @@ function serializeParagraph(
           '"' + serializeMarks(run.marks, path + ".runs[" + runIndex + "].marks") + ' />';
       }
     });
-    const lastRun = block.runs.at(-1);
-    if (!lastRun?.text.endsWith("\n")) pool.append("\n");
+
+    if (needsTerminatorNode) {
+      const terminator = pool.append("\n");
+      contents += '<content' + cellContentAttributes + ' startOffset="' + terminator.startOffset +
+        '" length="1" />';
+    }
   }
   return isEmpty && !inCell
     ? "<paragraph>" + contents + "</paragraph>"

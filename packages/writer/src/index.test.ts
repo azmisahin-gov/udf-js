@@ -53,7 +53,7 @@ describe("UDF writer", () => {
     expect(paragraph.attributes.Alignment).toBe("1");
     expect(range.attributes).toMatchObject({
       startOffset: "0",
-      length: "9",
+      length: "10",
       bold: "true",
       italic: "true",
       family: "Times New Roman",
@@ -309,6 +309,26 @@ describe("UDF writer", () => {
     expect(paragraph.attributes.TabSet).toBe("36.00:0:0,72.00:2:1");
     expect(tab.attributes).toMatchObject({ startOffset: "3", length: "1" });
     expect(getXmlText(getXmlChild(parsed.root, "content")!)).toBe("Adı\tNumara\n");
+  });
+
+  it("includes the paragraph terminator in table-cell content ranges", () => {
+    const document = createDocument();
+    document.blocks.push({
+      type: "table",
+      rows: [{
+        cells: [{
+          blocks: [{ type: "paragraph", runs: [{ type: "text", text: "Hücre" }] }]
+        }]
+      }]
+    });
+
+    const { document: xml } = readWrittenXml(serializeUdfXml(document).bytes);
+    const cell = allElements(xml.root, "cell")[0]!;
+    const paragraph = getXmlChildren(cell, "paragraph")[0]!;
+    const content = getXmlChildren(paragraph, "content")[0]!;
+    expect(content.attributes.length).toBe("6");
+    // The trailing editable paragraph after a table owns the second newline.
+    expect(getXmlText(getXmlChild(xml.root, "content")!)).toBe("Hücre\n\n");
   });
 
   it("omits cell-level border styling because UYAP takes borders from the table", () => {
