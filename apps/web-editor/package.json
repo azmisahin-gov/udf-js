@@ -1,6 +1,6 @@
 {
   "name": "@udf-js/web-editor",
-  "version": "0.3.8",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "@udf-js/reader": "workspace:*",
     "@udf-js/renderer": "workspace:*",
     "@udf-js/templates": "workspace:*",
+    "@udf-js/validator": "workspace:*",
     "@udf-js/writer": "workspace:*",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

@@ -59,6 +59,9 @@ importers:
       '@udf-js/templates':
         specifier: workspace:*
         version: link:../../packages/templates
+      '@udf-js/validator':
+        specifier: workspace:*
+        version: link:../../packages/validator
       '@udf-js/writer':
         specifier: workspace:*
         version: link:../../packages/writer
@@ -108,6 +111,9 @@ importers:
       '@udf-js/core':
         specifier: workspace:*
         version: link:../core
+      '@udf-js/validator':
+        specifier: workspace:*
+        version: link:../validator
 
   packages/pdf:
     dependencies:

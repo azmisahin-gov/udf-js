@@ -81,4 +81,17 @@ describe("editor pagination", () => {
     const withSections = pageContentHeight(document, width, document.page.height);
     expect(withSections).toBeLessThan(withoutSections);
   });
+
+  it("reserves space for a page number without header/footer blocks", () => {
+    const document = createDocument();
+    addParagraph(document, "Gövde");
+    const width = contentWidth(document);
+    const withoutNumber = pageContentHeight(document, width, document.page.height);
+    document.footerAttributes = {
+      "pageNumber-spec": "BSP32_40",
+      "pageNumber-fontSize": "11"
+    };
+    const withNumber = pageContentHeight(document, width, document.page.height);
+    expect(withNumber).toBeLessThan(withoutNumber);
+  });
 });

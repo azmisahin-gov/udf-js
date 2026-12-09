@@ -1,8 +1,12 @@
 import { addParagraph, createDocument, type UdfDocument } from "@udf-js/core";
 
 export * from "./history.js";
+export * from "./base64.js";
+export * from "./document.js";
 export * from "./draft.js";
+export * from "./handoff.js";
 export * from "./image-size.js";
+export * from "./page-number.js";
 export * from "./table.js";
 export * from "./rich-text.js";
 

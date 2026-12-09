@@ -83,3 +83,41 @@ export function removeTableColumn(table: TableBlock, index: number): boolean {
 export function clearTableCell(cell: TableCell, createParagraph: ParagraphFactory): void {
   cell.blocks = [createParagraph()];
 }
+
+/**
+ * Merges a cell with the cell immediately to its right. Multi-row cells are
+ * rejected because their merged region would also affect rows below.
+ */
+export function mergeTableCellRight(table: TableBlock, rowIndex: number, cellIndex: number): boolean {
+  const row = table.rows[rowIndex];
+  const cell = row?.cells[cellIndex];
+  const next = row?.cells[cellIndex + 1];
+  if (!cell || !next) return false;
+  if ((cell.rowSpan ?? 1) !== 1 || (next.rowSpan ?? 1) !== 1) return false;
+
+  cell.colSpan = (cell.colSpan ?? 1) + (next.colSpan ?? 1);
+  cell.blocks = [...cell.blocks, ...next.blocks];
+  row!.cells.splice(cellIndex + 1, 1);
+  return true;
+}
+
+/**
+ * Splits one column off a horizontally merged cell. The new cell is inserted
+ * to the right and receives the factory's empty content.
+ */
+export function splitTableCell(
+  table: TableBlock,
+  rowIndex: number,
+  cellIndex: number,
+  createCell: CellFactory
+): boolean {
+  const row = table.rows[rowIndex];
+  const cell = row?.cells[cellIndex];
+  if (!cell) return false;
+  const colSpan = cell.colSpan ?? 1;
+  if (colSpan <= 1 || (cell.rowSpan ?? 1) !== 1) return false;
+
+  cell.colSpan = colSpan - 1;
+  row!.cells.splice(cellIndex + 1, 0, createCell());
+  return true;
+}

@@ -46,7 +46,7 @@
 - [x] Model and serialize page headers/footers, common rich text marks, paragraph indentation/spacing, literal tab nodes and raw TabSet values.
 - [x] Preserve raw page-number attributes and render a clearly marked unresolved field placeholder.
 - [x] Model, import and render independent table-cell edge borders.
-- [ ] Calculate dynamic page-number/total-page fields in the preview engine.
+- [x] Calculate dynamic page-number/total-page fields in the editor, PDF and DOCX writers.
 - [ ] Serialize heterogeneous per-edge border styles if a verified UDF encoding is found; otherwise keep strict refusal.
 - [x] Add an approximate page preview model for observed paragraphs, resolver styles, lists, character marks, recursive tables, image formats, headers/footers, page geometry and page breaks.
 - [ ] Verify page geometry, orientation, alignment codes, spacing, list semantics, and table pagination against official-editor fixtures.
@@ -60,18 +60,29 @@
 - [x] Show heuristic official-letter field groups with confidence and a plain-text fallback.
 - [x] Download the original UDF unchanged.
 - [x] Add the first guarded document model adapter with issue reporting.
-- [ ] Rich-text editing and complete document model adapter.
+- [x] Rich-text editing, page-number panel, page settings, table cell merge/split and highlight.
 - [x] Show an approximate page preview from observed XML structure with explicit unresolved-setting warnings.
 - [ ] Reproduce exact page geometry and pagination from verified UYAP Editor mappings.
-- [ ] Import/export for edited UDF documents after Writer validation.
+- [x] Import/export for edited UDF documents after Writer validation.
+- [x] Host handoff through URL, `postMessage` and `window.UdfJsEditor` for Akis/CDR Analiz.
 
 ## Phase 6 — Release
 
 - [ ] Package API review and semver policy.
 - [ ] npm publishing automation.
-- [ ] Security review, documentation, examples, and release notes.
+- [x] Security review, documentation, examples, and release notes.
 - [ ] Official-editor interoperability test and release acceptance.
+
+## Phase 7 — Host integration
+
+- [x] Stable URL handoff for models and UDF bytes (`?import`, `#udf`, `?importFile`, `#udffile`).
+- [x] `postMessage` protocol with ready/load/change/save/export events.
+- [x] Same-origin `window.UdfJsEditor` API.
+- [x] `embed`, `parentOrigin`, `returnUrl`, `sendOnSave` and `source` options.
+- [x] Payload normalization, validation and size limits.
+- [x] Akis/CDR Analiz integration contract in `docs/integration.md`.
+- [ ] Version matrix test against the live Akis and CDR Analiz applications.
 
 ## Current release boundary
 
-The project now has an experimental, source-preserving reader, local browser inspector, and a Writer for supported normalized A4 documents including page sections and common rich formatting. The guarded adapter maps literal tabs, raw TabSet codes, header/footer attributes, page-number settings and per-edge table borders while requiring explicit lossy-conversion approval for remaining unsupported source details. It cannot yet edit an uploaded UDF while preserving unsupported source extensions, and it has not been declared compatible with every UYAP Editor version. Verify generated output in the official editor before operational use.
+The project now has a source-preserving reader, a normalized model, an A4 UDF writer, a browser editor with page-number/page-settings/table-cell editing, PDF/DOCX export, and a stable host handoff contract for Akis and CDR Analiz. The guarded adapter still reports lossy conversions, unknown XML inside `content.xml` is not preserved after edits, mixed page orientation is not modeled, and exact UYAP Editor pagination is not guaranteed. Verify generated output in the official editor before formal or legal use.

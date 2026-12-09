@@ -63,7 +63,14 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 
 ## Editörün mevcut durumu
 
-- Üst çubuk: **Örnek**, **Şablon**, **Aç**, **Yeni**, **PDF**, **Word**, **Kaydet**.
+- Üst çubuk: **Örnek**, **Şablon**, **Aç**, **Yeni**, **PDF**, **Word**,
+  **Gönder** (ana uygulama bağlıysa), **Kaydet**. Dosya adı yanında
+  **Kaydedilmedi / Kaydedildi** durumu gösterilir.
+- **Dış uygulama entegrasyonu:** `?import`, `?importFile`, `#udf`, `#udffile`
+  geriye dönük uyumlu; `postMessage` (`udf-js:open`, `request-document`,
+  `save`, `export`), `window.UdfJsEditor` API'si, `?embed=1`,
+  `?parentOrigin=`, `?returnUrl=`, `?sendOnSave=`, `?source=` desteklenir.
+  Sözleşme: `docs/integration.md`.
 - **Word:** model tarayıcıda `.docx` olarak yazılır (`@udf-js/docx` + `docx`
   paketi). Paragraf/run biçimleri, tablolar, görseller, antet/alt bilgi ve
   sayfa numarası aktarılır. Gerçek Word liste numaralandırması, sayfa arka planı
@@ -74,8 +81,11 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   bitleri çözülür), üst/alt bilgi (offset ve `startPage`/`stopPage`), listeler,
   tablolar (iç içe ve birleşik hücreler), PNG/JPEG ve tarayıcıda PNG'ye çevrilen
   GIF/BMP/WebP görseller, `properties/bgImage` antet/arka plan görseli desteklenir.
-- Araç çubuğu: geri al/ileri al, biçim, font, punto, renk, hizalama, görsel
-  boyutlandırma, görsel/tablo/paragraf/sayfa sonu, taşı/sil, zoom.
+- Araç çubuğu: geri al/ileri al, biçim, font, punto, renk, **vurgu rengi**,
+  hizalama, görsel boyutlandırma, görsel/tablo/paragraf/sayfa sonu, taşı/sil,
+  zoom. **Sayfa** paneli özel mm kenar boşlukları, yön ve üst/alt bilgi
+  konumlarını; **Sayfa no** paneli hizalama, toplam sayfa, ön/son metin,
+  başlangıç numarası ve puntoyu yönetir.
 - **Otomatik sayfalama:** blok yükseklikleri önce canvas ile tahmin edilir,
   ardından gerçek DOM yükseklikleri ölçülerek sayfalar kesinleştirilir. Uzun
   **paragraflar satır bazında**, uzun **tablolar satır bazında** bölünür
@@ -105,15 +115,19 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - **Görsel boyutlandırma:** görsel seçilince sağ-alt tutamaçtan sürükleyerek
   veya araç çubuğu kaydırıcısıyla; en-boy oranı korunur.
 - **Tablo araçları:** satır üst/alt, sütun sol/sağ ekleme, satır/sütun silme,
-  hücreyi temizleme ve tabloyu silme.
+  hücreyi temizleme, **hücre arka plan rengi**, **dikey hizalama**,
+  **sağdaki hücreyle birleştirme**, **birleşik hücreyi bölme** ve tabloyu silme.
+  `rowSpan` içeren hücrelerde birleştirme/bölme güvenlik için reddedilir.
 - **Üst/alt bilgi:** araç çubuğundan paragraf eklenir ve düzenlenir; seçili
-  üst/alt bilgi paragrafı **Sil** ile kaldırılır.
+  üst/alt bilgi paragrafı **Sil** ile kaldırılır. **Sayfa no** paneliyle
+  üst/alt bilgiye sayfa numarası eklenir; numara editörde, thumbnail’larda,
+  PDF ve Word çıktısında görünür. `startPage`/`stopPage` aralıkları korunur.
 - **Sayfa yönü:** **Dikey/Yatay** düğmesi `paperOrientation` değerini değiştirir.
 - **Kenar boşlukları:** Normal (15 mm), Dar (10 mm) ve Geniş (25 mm) ön ayarları.
 - **Metin araçları:** üst/alt simge, biçim temizleme, gerçek UYAP listeleri
   (`Bulleted` / `Numbered`, `ListId`, `ListLevel`).
-- **Paragraf paneli:** satır aralığı, önce/sonra boşluk, ilk satır girintisi ve
-  aralıkları sıfırlama.
+- **Paragraf paneli:** satır aralığı, önce/sonra boşluk, **sol/sağ/ilk satır
+  girintisi** ve aralıkları sıfırlama.
 - **Yazdır:** tarayıcı yazdırma görünümünde üst/araç çubukları gizlenir ve
   sayfalar A4 olarak yazdırılır.
 - **Şablon galerisi:** **Şablonlar** düğmesi 6 kategoride 35 sentetik şablonu
@@ -130,6 +144,10 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
 - **Otomatik taslak:** model + dosya adı `localStorage`'a 900 ms gecikmeyle
   kaydedilir; yeniden açılışta “Geri yükle / Yoksay” bandı çıkar. Başarılı
   dosya kaydından sonra taslak silinir.
+- **Kayıt güvenliği:** Kaydetmeden önce model `validateDocumentModel` ile
+  doğrulanır; hata varsa dosya yazılmaz. Kaydedilmemiş değişiklikte
+  Yeni/Örnek/Şablon/Aç onay ister; sekme kapanırken uyarı verilir. Aktarılan
+  model normalize edilir, geçersiz model boş belgeye dönüşmez.
 - Açılan dosyanın `content.xml` dışındaki arşiv girdileri (ör.
   `documentproperties.xml`) kaydetmede korunur.
 - Açılan dosya hiç düzenlenmeden kaydedilirse özgün UDF baytları birebir geri
@@ -166,7 +184,12 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
   sınırını aşarsa bölünmez; satır içi görseller paragraftan ayrılır; birden
   çok üst/alt bilgi bölümü tek bölüme birleştirilir; modelin temsil etmediği
   bilinmeyen XML/şekil/metin kutuları çizilmez; SVG gömülmez; tam iki yana
-  yaslama için Türkçe heceleme yoktur. DOCX dışa aktarma henüz yoktur.
+  yaslama için Türkçe heceleme yoktur. DOCX dışa aktarma vardır; ancak DOCX
+  kendi sayfalamasını yapar ve editör sayfa planını kullanmaz.
+- Paragraflar ayrı `contentEditable` öğeleri olduğu için **paragraflar arası
+  çoklu metin seçimi** yoktur. `rowSpan` içeren hücrelerde birleştirme/bölme
+  reddedilir. Editör WebP/BMP görsellerini UDF için kabul etmez; PDF/DOCX
+  dışa aktarma bu biçimleri işleyebilir.
 - Büyük belgeler: ZIP açma sınırı 200 MB sıkıştırılmış / 500 MB açılmış,
   XML kaynağı 500 MB, XML düğümü 2 milyon, tek görsel 96 MB. Daha büyük
   dosyalar hata verir.
@@ -189,16 +212,20 @@ Elle: **Örnek/Şablon** yükle → **Kaydet** → dosyayı UYAP Editör'de aç.
    (`extraEntries`) ve düzenlenmemiş dosya bayt bayt geri yazılıyor. Kalan:
    düzenleme sonrasında `content.xml` içindeki bilinmeyen XML/öznitelikleri
    kaynak korumalı yazımla korumak.
-3. **Editör:** Geri al/ileri al, seçime göre kalın/italik, görseli sürükleyerek
-   boyutlandırma, otomatik taslak kaydı ve genişletilmiş tablo hücre işlemleri
-   tamamlandı.
-4. **Uyumluluk:** Üretilen dosyaları UYAP Editör’de açıp doğrula; sürüm
+3. **Editör:** Sayfa numarası paneli, özel sayfa ayarları, paragraf girintileri,
+   vurgu, tablo hücresi biçimlendirme/birleştirme/bölme, kayıt doğrulaması ve
+   kaydedilmemiş değişiklik koruması tamamlandı. Kalan: paragraflar arası
+   çoklu seçim, `rowSpan` hücrelerinde güvenli birleştirme/bölme ve WebP/BMP
+   içe aktarma.
+4. **Entegrasyon:** Akis ve CDR Analiz için URL handoff, `postMessage` ve
+   `window.UdfJsEditor` tamamlandı; sözleşme `docs/integration.md`. Kalan:
+   gerçek ana uygulamalarla sürüm matrisi testi.
+5. **Uyumluluk:** Üretilen dosyaları UYAP Editör’de açıp doğrula; sürüm
    farklarını belgele.
-5. **Güvenlik:** Gerçek hukuki/kişisel `.udf` dosyalarını commit etme.
+6. **Güvenlik:** Gerçek hukuki/kişisel `.udf` dosyalarını commit etme.
    `samples/` yalnız yerel inceleme içindir.
-6. **Yayın/sürdürülebilirlik:** `v*` etiketiyle release, `CHANGELOG.md`, repo
+7. **Yayın/sürdürülebilirlik:** `v*` etiketiyle release, `CHANGELOG.md`, repo
    içi Playwright e2e (`pnpm e2e`), issue/PR şablonları.
-7. **Dışa aktarma:** Tarayıcı içi PDF tamamlandı (`packages/pdf`, **PDF**
-   düğmesi). Kalan: DOCX çıktısı (`docx` paketiyle), tablo başlık satırının
-   sayfa geçişinde yinelenmesi ve `rowSpan` hücrelerinin sayfa sınırında
-   güvenli bölünmesi.
+8. **Dışa aktarma:** Tarayıcı içi PDF ve DOCX tamamlandı. Kalan: tablo başlık
+   satırının sayfa geçişinde yinelenmesi, `rowSpan` hücrelerinin sayfa sınırında
+   güvenli bölünmesi ve DOCX’in editör sayfa planını kullanması.

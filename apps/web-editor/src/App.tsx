@@ -3,10 +3,19 @@ import { addParagraph, createDocument, type UdfDocument } from "@udf-js/core";
 import {
   DRAFT_STORAGE_KEY,
   DraftTooLargeError,
+  HANDOFF_MESSAGES,
+  createEditorMessage,
   parseDraft,
+  parseHandoffPayload,
+  readHandoffFromLocation,
+  sanitizeFileName,
   serializeDraft,
-  type EditorDraft
+  type EditorDraft,
+  type HandoffMessageName,
+  type HandoffOptions,
+  type ParsedHandoff
 } from "@udf-js/editor-adapter";
+import { validateDocumentModel } from "@udf-js/validator";
 import { writeUdf } from "@udf-js/writer";
 import type { PdfFontSet, PdfPagePlan } from "@udf-js/pdf";
 import serifRegularUrl from "@udf-js/pdf/fonts/LiberationSerif-Regular.ttf?url";
@@ -27,66 +36,8 @@ import { isInstallAvailable, promptInstall } from "./pwa.js";
 import { buildSampleDocument } from "./sample.js";
 
 const AUTOSAVE_DELAY_MS = 900;
-
-/** Dış uygulamalardan belge aktarımı: ?import=<anahtar> veya #udf=<base64url>. */
-function decodeBase64Url(value: string): string {
-  const normalized = value.replace(/-/gu, "+").replace(/_/gu, "/");
-  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-  const binary = window.atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return new TextDecoder().decode(bytes);
-}
-
-function decodeBase64Bytes(value: string): Uint8Array {
-  const normalized = value.replace(/-/gu, "+").replace(/_/gu, "/");
-  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-  const binary = window.atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
-}
-
-/** Bir UDF (zip) dosyasının başka uygulamadan aktarımı: ?importFile=<anahtar> veya #udffile=<base64url>. */
-function readHandoffUdf(): { bytes: Uint8Array; fileName: string } | undefined {
-  try {
-    const key = new URLSearchParams(window.location.search).get("importFile");
-    if (key) {
-      const raw = window.localStorage.getItem(key);
-      if (!raw) return undefined;
-      window.localStorage.removeItem(key);
-      const payload = JSON.parse(raw) as { fileName?: string; data?: string };
-      if (!payload || typeof payload.data !== "string") return undefined;
-      return { bytes: decodeBase64Bytes(payload.data), fileName: payload.fileName || "aktarilan-belge.udf" };
-    }
-    if (window.location.hash.startsWith("#udffile=")) {
-      return { bytes: decodeBase64Bytes(window.location.hash.slice(10)), fileName: "aktarilan-belge.udf" };
-    }
-  } catch {
-    /* bozuk aktarım sessizce yok sayılır */
-  }
-  return undefined;
-}
-
-function readHandoffDraft(): EditorDraft | undefined {
-  try {
-    const key = new URLSearchParams(window.location.search).get("import");
-    if (key) {
-      const raw = window.localStorage.getItem(key);
-      if (raw) {
-        window.localStorage.removeItem(key);
-        const draft = parseDraft(raw);
-        if (draft) return draft;
-      }
-    }
-    if (window.location.hash.startsWith("#udf=")) {
-      return parseDraft(decodeBase64Url(window.location.hash.slice(5)));
-    }
-  } catch {
-    /* bozuk aktarım sessizce yok sayılır */
-  }
-  return undefined;
-}
+const MAX_UDF_BYTES = 200 * 1024 * 1024;
+const HANDOFF_QUERY_KEYS = ["import", "importFile", "file", "model", "handoff"];
 
 function blankDocument(): UdfDocument {
   const document = createDocument();
@@ -102,7 +53,7 @@ function downloadFile(bytes: Uint8Array, fileName: string, mediaType: string) {
   const url = URL.createObjectURL(blob);
   const link = window.document.createElement("a");
   link.href = url;
-  link.download = fileName;
+  link.download = sanitizeFileName(fileName);
   window.document.body.appendChild(link);
   link.click();
   link.remove();
@@ -110,7 +61,20 @@ function downloadFile(bytes: Uint8Array, fileName: string, mediaType: string) {
 }
 
 function downloadUdf(bytes: Uint8Array, fileName: string) {
-  downloadFile(bytes, fileName.toLowerCase().endsWith(".udf") ? fileName : fileName + ".udf", "application/octet-stream");
+  const safeName = sanitizeFileName(fileName);
+  downloadFile(bytes, safeName.toLowerCase().endsWith(".udf") ? safeName : safeName + ".udf", "application/octet-stream");
+}
+
+function cleanHandoffUrl() {
+  const url = new URL(window.location.href);
+  for (const key of HANDOFF_QUERY_KEYS) url.searchParams.delete(key);
+  if (/^#(?:udf|udffile|file|model)=/u.test(url.hash)) url.hash = "";
+  window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+}
+
+function confirmDiscard(action: string): boolean {
+  if (!window.confirm(`Kaydedilmemiş değişiklikler var. ${action} işlemi devam etsin mi?`)) return false;
+  return true;
 }
 
 const PDF_FONT_URLS: Record<keyof PdfFontSet, string> = {
@@ -158,20 +122,34 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
-  const [sourceEntries, setSourceEntries] = useState<Readonly<Record<string, Uint8Array>> | null>(null);
   const [draftAvailable, setDraftAvailable] = useState<EditorDraft | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   const [draftStatus, setDraftStatus] = useState<DraftStatus>("off");
   const [updateReady, setUpdateReady] = useState(false);
   const [installAvailable, setInstallAvailable] = useState(() => isInstallAvailable());
+  const [dirty, setDirty] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [embedded, setEmbedded] = useState(false);
+  const [hostConnected, setHostConnected] = useState(false);
 
   const modelRef = useRef(model);
   const pdfPlanRef = useRef<PdfPagePlan[] | null>(null);
   const fileNameRef = useRef(fileName);
   const draftReadyRef = useRef(draftReady);
   const autosaveTimer = useRef<number | null>(null);
+  const changedTimer = useRef<number | null>(null);
   const originalBytesRef = useRef<Uint8Array | null>(null);
+  const sourceEntriesRef = useRef<Readonly<Record<string, Uint8Array>> | null>(null);
   const dirtyRef = useRef(false);
+  const savingRef = useRef(false);
+  const handoffHandledRef = useRef(false);
+  const handoffOptionsRef = useRef<HandoffOptions>({});
+  const saveRef = useRef<() => Promise<Uint8Array | undefined>>(async () => undefined);
+  const sendRef = useRef<() => Promise<void>>(async () => {});
+  const exportPdfRef = useRef<() => Promise<void>>(async () => {});
+  const exportWordRef = useRef<() => Promise<void>>(async () => {});
+  const loadBytesRef = useRef<(bytes: Uint8Array, name: string, options?: { skipConfirm?: boolean; source?: string }) => Promise<boolean>>(async () => false);
+  const applyHandoffModelRef = useRef<(handoff: ParsedHandoff) => void>(() => {});
   modelRef.current = model;
   fileNameRef.current = fileName;
 
@@ -204,10 +182,69 @@ export default function App() {
     }, AUTOSAVE_DELAY_MS);
   }, [persistDraft]);
 
+  const hostTargets = useCallback((): Window[] => {
+    try {
+      // An embedded editor reports to its parent; a popup reports to its opener.
+      if (window.parent && window.parent !== window) return [window.parent];
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (window.opener && window.opener !== window) return [window.opener];
+    } catch {
+      /* cross-origin opener is still a valid postMessage target */
+    }
+    return [];
+  }, []);
+
+  const postToHost = useCallback((
+    type: HandoffMessageName,
+    payload: Record<string, unknown> = {},
+    bytes?: Uint8Array,
+    bytesKey = "udf"
+  ): boolean => {
+    const targets = hostTargets();
+    if (targets.length === 0) return false;
+    const configured = handoffOptionsRef.current.parentOrigin;
+    const origin = configured && configured !== "null" ? configured : "*";
+    const context: Record<string, unknown> = {};
+    if (handoffOptionsRef.current.returnUrl) context.returnUrl = handoffOptionsRef.current.returnUrl;
+    if (handoffOptionsRef.current.source) context.source = handoffOptionsRef.current.source;
+    const messagePayload = { ...context, ...payload };
+    let sent = false;
+
+    for (const target of targets) {
+      try {
+        if (bytes) {
+          const copy = bytes.slice();
+          const body = { ...messagePayload, [bytesKey]: copy.buffer };
+          target.postMessage(createEditorMessage(type, body), origin, [copy.buffer]);
+        } else {
+          target.postMessage(createEditorMessage(type, messagePayload), origin);
+        }
+        sent = true;
+      } catch {
+        try {
+          target.postMessage(createEditorMessage(type, messagePayload), "*");
+          sent = true;
+        } catch {
+          /* the host may have been closed */
+        }
+      }
+    }
+    return sent;
+  }, [hostTargets]);
+
   const handleModelChange = useCallback(() => {
     dirtyRef.current = true;
+    setDirty(true);
     scheduleAutosave();
-  }, [scheduleAutosave]);
+    if (changedTimer.current !== null) window.clearTimeout(changedTimer.current);
+    changedTimer.current = window.setTimeout(() => {
+      changedTimer.current = null;
+      postToHost(HANDOFF_MESSAGES.changed, { fileName: fileNameRef.current });
+    }, 250);
+  }, [postToHost, scheduleAutosave]);
 
   const clearDraft = useCallback(() => {
     if (autosaveTimer.current !== null) {
@@ -218,33 +255,222 @@ export default function App() {
     setDraftStatus("off");
   }, []);
 
+  function resetMessages() {
+    setMessage(null);
+    setError(null);
+    setIssues([]);
+  }
+
+  function applyHandoffModel(handoff: ParsedHandoff) {
+    if (!handoff.model) return;
+    const safeName = sanitizeFileName(handoff.fileName);
+    resetMessages();
+    setModel(handoff.model);
+    setFileName(safeName);
+    sourceEntriesRef.current = null;
+    originalBytesRef.current = null;
+    dirtyRef.current = true;
+    setDirty(true);
+    setLastSavedAt(null);
+    setDraftAvailable(null);
+    setDraftReady(true);
+    clearDraft();
+    setMessage("Başka bir uygulamadan aktarılan belge açıldı: " + safeName);
+    postToHost(HANDOFF_MESSAGES.loaded, {
+      fileName: safeName,
+      model: handoff.model,
+      source: handoff.options.source ?? "handoff"
+    });
+  }
+  applyHandoffModelRef.current = applyHandoffModel;
+
+  async function loadBytes(
+    bytes: Uint8Array,
+    name: string,
+    options: { skipConfirm?: boolean; source?: string } = {}
+  ): Promise<boolean> {
+    if (!options.skipConfirm && dirtyRef.current && !confirmDiscard("Yeni dosya açma")) return false;
+    if (bytes.byteLength > MAX_UDF_BYTES) {
+      setError("Dosya 200 MB sınırını aşıyor; tarayıcıda güvenle açılamaz.");
+      return false;
+    }
+    setLoading(true);
+    resetMessages();
+    try {
+      const source = readUdf(bytes);
+      const conversion = convertUdfToDocument(source, { allowLossy: true });
+      const document = conversion.document;
+      if (!document) {
+        setError(
+          "Bu UDF düzenlenebilir modele dönüştürülemedi. Dosya açılmadı; lütfen farklı bir dosya deneyin."
+        );
+        return false;
+      }
+      const safeName = sanitizeFileName(name.toLowerCase().endsWith(".udf") ? name : name + ".udf");
+      setModel(document);
+      setIssues(conversion.issues.map((issue) => `${issue.code}: ${issue.message}`));
+      setFileName(safeName);
+      // Keep archive entries such as documentproperties.xml so saving does not drop them.
+      sourceEntriesRef.current = source.entries;
+      originalBytesRef.current = source.originalBytes;
+      dirtyRef.current = false;
+      setDirty(false);
+      setLastSavedAt(null);
+      setDraftAvailable(null);
+      setDraftReady(true);
+      clearDraft();
+      setMessage(
+        options.source === "handoff"
+          ? "Başka bir uygulamadan aktarılan UDF açıldı: " + safeName
+          : "UDF belgesi açıldı: " + safeName
+      );
+      postToHost(HANDOFF_MESSAGES.loaded, {
+        fileName: safeName,
+        model: document,
+        issues: conversion.issues.map((issue) => issue.code),
+        source: options.source ?? "file"
+      });
+      return true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Dosya okunamadı.");
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }
+  loadBytesRef.current = loadBytes;
+
+  function adoptNewDocument(document: UdfDocument, name: string, source = "new") {
+    const safeName = sanitizeFileName(name);
+    resetMessages();
+    setModel(document);
+    setFileName(safeName);
+    sourceEntriesRef.current = null;
+    originalBytesRef.current = null;
+    dirtyRef.current = false;
+    setDirty(false);
+    setLastSavedAt(null);
+    setDraftAvailable(null);
+    setDraftReady(true);
+    clearDraft();
+    postToHost(HANDOFF_MESSAGES.loaded, { fileName: safeName, model: document, source });
+  }
+
   useEffect(() => {
-    const handoffUdf = readHandoffUdf();
-    if (handoffUdf) {
+    if (handoffHandledRef.current) return;
+    handoffHandledRef.current = true;
+    const result = readHandoffFromLocation(window.location.search, window.location.hash, window.localStorage);
+    handoffOptionsRef.current = result.options;
+    setEmbedded(Boolean(result.options.embed));
+    setHostConnected(hostTargets().length > 0);
+    if (result.error) setError(result.error);
+    postToHost(HANDOFF_MESSAGES.ready, {
+      version: __APP_VERSION__,
+      capabilities: ["open", "save", "send", "pdf", "docx", "model", "udf"]
+    });
+
+    const handoff = result.handoff;
+    if (handoff) {
       const previous = window.localStorage.getItem(DRAFT_STORAGE_KEY);
       if (previous) window.localStorage.setItem(DRAFT_STORAGE_KEY + ":prev", previous);
-      window.history.replaceState(null, "", window.location.pathname);
-      void loadBytes(handoffUdf.bytes, handoffUdf.fileName).then(() => {
-        setMessage("Başka bir uygulamadan aktarılan UDF açıldı: " + handoffUdf.fileName);
+
+      const finish = () => {
+        if (result.storageKey) window.localStorage.removeItem(result.storageKey);
+        cleanHandoffUrl();
+      };
+
+      if (handoff.kind === "model") {
+        applyHandoffModelRef.current(handoff);
+        finish();
+        return;
+      }
+
+      void loadBytesRef.current(handoff.bytes!, handoff.fileName, {
+        skipConfirm: true,
+        source: "handoff"
+      }).then((ok) => {
+        if (ok) finish();
+        else {
+          setError("Aktarılan UDF açılamadı; dosya değiştirilmedi.");
+          setDraftReady(true);
+        }
       });
       return;
     }
-    const handoff = readHandoffDraft();
-    if (handoff) {
-      const existing = window.localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (existing) window.localStorage.setItem(DRAFT_STORAGE_KEY + ":prev", existing);
-      setModel(handoff.model);
-      setFileName(handoff.fileName);
-      setDraftAvailable(null);
-      setDraftReady(true);
-      setMessage("Başka bir uygulamadan aktarılan belge açıldı: " + handoff.fileName);
-      dirtyRef.current = true;
-      window.history.replaceState(null, "", window.location.pathname);
-      return;
-    }
+
     const stored = parseDraft(window.localStorage.getItem(DRAFT_STORAGE_KEY));
     if (stored) setDraftAvailable(stored);
     else setDraftReady(true);
+  }, [hostTargets]);
+
+  useEffect(() => {
+    setHostConnected(hostTargets().length > 0);
+  }, [hostTargets]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data || typeof data !== "object") return;
+      const record = data as Record<string, unknown>;
+      const type = record.type;
+      if (typeof type !== "string" || !Object.values(HANDOFF_MESSAGES).includes(type as HandoffMessageName)) return;
+      if (record.protocol !== undefined && record.protocol !== "udf-js") return;
+      const expected = handoffOptionsRef.current.parentOrigin;
+      if (expected && expected !== "*" && event.origin !== expected) return;
+      const allowedSources = new Set<Window | null>([window, window.parent, window.opener]);
+      if (event.source && !allowedSources.has(event.source as Window)) return;
+
+      if (type === HANDOFF_MESSAGES.open) {
+        const parsed = parseHandoffPayload(record.payload ?? record);
+        if (!parsed) {
+          postToHost(HANDOFF_MESSAGES.error, { message: "Aktarılan belge okunamadı." });
+          return;
+        }
+        if (parsed.kind === "model") {
+          applyHandoffModelRef.current(parsed);
+        } else {
+          void loadBytesRef.current(parsed.bytes!, parsed.fileName, { skipConfirm: true, source: "message" });
+        }
+        return;
+      }
+      if (type === HANDOFF_MESSAGES.requestDocument || type === HANDOFF_MESSAGES.save) {
+        void sendRef.current();
+        return;
+      }
+      if (type === HANDOFF_MESSAGES.export) {
+        const payload = record.payload;
+        const format = payload && typeof payload === "object" ? (payload as Record<string, unknown>).format : undefined;
+        if (format === "pdf") void exportPdfRef.current();
+        else if (format === "docx" || format === "word") void exportWordRef.current();
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [postToHost]);
+
+  useEffect(() => {
+    const api = {
+      version: __APP_VERSION__,
+      openModel: (value: UdfDocument, name?: string) => {
+        const parsed = parseHandoffPayload({ model: value, fileName: name ?? "aktarilan-belge.udf" });
+        if (parsed?.model) applyHandoffModelRef.current(parsed);
+      },
+      openUdf: (bytes: Uint8Array | ArrayBuffer, name?: string) => loadBytesRef.current(
+        bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
+        name ?? "aktarilan-belge.udf",
+        { skipConfirm: true, source: "api" }
+      ),
+      getModel: () => modelRef.current,
+      getFileName: () => fileNameRef.current,
+      save: () => saveRef.current(),
+      sendToHost: () => sendRef.current(),
+      exportPdf: () => exportPdfRef.current(),
+      exportWord: () => exportWordRef.current()
+    };
+    window.UdfJsEditor = api;
+    return () => {
+      if (window.UdfJsEditor === api) delete window.UdfJsEditor;
+    };
   }, []);
 
   useEffect(() => {
@@ -269,62 +495,31 @@ export default function App() {
         persistDraft();
       }
     };
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!dirtyRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
     window.addEventListener("beforeunload", flush);
+    window.addEventListener("beforeunload", onBeforeUnload);
     return () => {
       window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("beforeunload", onBeforeUnload);
       flush();
     };
   }, [persistDraft]);
 
-  function resetMessages() {
-    setMessage(null);
-    setError(null);
-    setIssues([]);
-  }
-
-  function adoptNewDocument(document: UdfDocument, name: string) {
-    resetMessages();
-    setModel(document);
-    setFileName(name);
-    setSourceEntries(null);
-    originalBytesRef.current = null;
-    dirtyRef.current = false;
-    setDraftAvailable(null);
-    setDraftReady(true);
-    clearDraft();
-  }
-
-  async function loadBytes(bytes: Uint8Array, name: string) {
-    setLoading(true);
-    resetMessages();
-    try {
-      const source = readUdf(bytes);
-      const conversion = convertUdfToDocument(source, { allowLossy: true });
-      if (!conversion.document) {
-        setError(
-          "Bu UDF düzenlenebilir modele dönüştürülemedi. Dosya açılmadı; lütfen farklı bir dosya deneyin."
-        );
-        return;
-      }
-      setModel(conversion.document);
-      setIssues(conversion.issues.map((issue) => `${issue.code}: ${issue.message}`));
-      setFileName(name.toLowerCase().endsWith(".udf") ? name : name + ".udf");
-      // Keep archive entries such as documentproperties.xml so saving does not drop them.
-      setSourceEntries(source.entries);
-      originalBytesRef.current = source.originalBytes;
-      dirtyRef.current = false;
-      setDraftAvailable(null);
-      setDraftReady(true);
-      clearDraft();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Dosya okunamadı.");
-    } finally {
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    document.title = `${fileName} · UDF-JS`;
+  }, [fileName]);
 
   async function openFile(file: File) {
-    await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+    if (file.size > MAX_UDF_BYTES) {
+      setError("Dosya 200 MB sınırını aşıyor; tarayıcıda güvenle açılamaz.");
+      return;
+    }
+    if (dirtyRef.current && !confirmDiscard("Yeni dosya açma")) return;
+    await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name, { skipConfirm: true, source: "file" });
   }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -346,7 +541,8 @@ export default function App() {
   }
 
   function openSample() {
-    adoptNewDocument(buildSampleDocument(), "ornek-belge.udf");
+    if (!confirmDiscard("Örnek belge açma")) return;
+    adoptNewDocument(buildSampleDocument(), "ornek-belge.udf", "sample");
   }
 
   function openTemplateGallery() {
@@ -354,22 +550,27 @@ export default function App() {
   }
 
   function selectTemplate(template: DocumentTemplate) {
+    if (!confirmDiscard("Şablon açma")) return;
     setTemplateOpen(false);
-    adoptNewDocument(template.build(), template.id + ".udf");
+    adoptNewDocument(template.build(), template.id + ".udf", "template");
   }
 
   function newDocument() {
-    adoptNewDocument(blankDocument(), "yeni-belge.udf");
+    if (!confirmDiscard("Yeni belge oluşturma")) return;
+    adoptNewDocument(blankDocument(), "yeni-belge.udf", "new");
   }
 
   function restoreDraft() {
     if (!draftAvailable) return;
+    if (!confirmDiscard("Taslağı geri yükleme")) return;
     resetMessages();
     setModel(draftAvailable.model);
     setFileName(draftAvailable.fileName);
-    setSourceEntries(null);
+    sourceEntriesRef.current = null;
     originalBytesRef.current = null;
     dirtyRef.current = true;
+    setDirty(true);
+    setLastSavedAt(null);
     setDraftAvailable(null);
     setDraftReady(true);
     setDraftStatus("saved");
@@ -381,35 +582,96 @@ export default function App() {
     clearDraft();
   }
 
-  async function save() {
+  function validationError(document: UdfDocument): string | null {
+    const validation = validateDocumentModel(document);
+    const errors = validation.issues.filter((issue) => issue.severity === "error");
+    return errors.length > 0 ? errors.slice(0, 3).map((issue) => issue.message).join(" ") : null;
+  }
+
+  async function buildCurrentUdf(): Promise<Uint8Array> {
+    if (!dirtyRef.current && originalBytesRef.current) return originalBytesRef.current;
+    return writeUdf(modelRef.current, {
+      preserveUnknownXml: false,
+      ...(sourceEntriesRef.current ? { extraEntries: sourceEntriesRef.current } : {})
+    });
+  }
+
+  async function save(): Promise<Uint8Array | undefined> {
+    if (savingRef.current) return undefined;
+    savingRef.current = true;
     setSaving(true);
     setMessage(null);
     setError(null);
     try {
-      // An unedited file is written back byte-for-byte so unknown XML and
-      // archive metadata survive untouched.
-      if (!dirtyRef.current && originalBytesRef.current) {
-        downloadUdf(originalBytesRef.current, fileName);
-        clearDraft();
-        setMessage("Belge değiştirilmedi; özgün UDF baytları korunarak kaydedildi.");
-        return;
+      const invalid = validationError(modelRef.current);
+      if (invalid) {
+        setError("Belge doğrulanamadı: " + invalid);
+        return undefined;
       }
-
-      const bytes = await writeUdf(model, {
-        preserveUnknownXml: false,
-        ...(sourceEntries ? { extraEntries: sourceEntries } : {})
-      });
-      downloadUdf(bytes, fileName);
+      const safeName = sanitizeFileName(fileNameRef.current);
+      if (safeName !== fileNameRef.current) {
+        fileNameRef.current = safeName;
+        setFileName(safeName);
+      }
+      const unchanged = !dirtyRef.current && originalBytesRef.current !== null;
+      const bytes = await buildCurrentUdf();
+      downloadUdf(bytes, safeName);
       originalBytesRef.current = bytes;
       dirtyRef.current = false;
+      setDirty(false);
+      setLastSavedAt(Date.now());
       clearDraft();
-      setMessage("Belge UDF olarak kaydedildi. Resmî kullanımdan önce UYAP Editör’de doğrulayın.");
+      setMessage(
+        unchanged
+          ? "Belge değiştirilmedi; özgün UDF baytları korunarak kaydedildi."
+          : "Belge UDF olarak kaydedildi. Resmî kullanımdan önce UYAP Editör’de doğrulayın."
+      );
+      postToHost(HANDOFF_MESSAGES.saved, { fileName: safeName, model: modelRef.current }, bytes);
+      return bytes;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Belge kaydedilemedi.");
+      return undefined;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
+  saveRef.current = save;
+
+  async function sendToHost() {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const invalid = validationError(modelRef.current);
+      if (invalid) {
+        setError("Belge doğrulanamadı: " + invalid);
+        return;
+      }
+      const safeName = sanitizeFileName(fileNameRef.current);
+      if (safeName !== fileNameRef.current) {
+        fileNameRef.current = safeName;
+        setFileName(safeName);
+      }
+      const bytes = await buildCurrentUdf();
+      const sent = postToHost(HANDOFF_MESSAGES.saved, { fileName: safeName, model: modelRef.current }, bytes);
+      if (!sent) downloadUdf(bytes, safeName);
+      originalBytesRef.current = bytes;
+      dirtyRef.current = false;
+      setDirty(false);
+      setLastSavedAt(Date.now());
+      clearDraft();
+      setMessage(sent ? "Belge üst uygulamaya gönderildi." : "Bağlı uygulama bulunamadı; belge indirildi.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Belge gönderilemedi.");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+  sendRef.current = sendToHost;
 
   async function exportPdf() {
     setExporting(true);
@@ -417,13 +679,19 @@ export default function App() {
     setError(null);
     try {
       const [{ writePdf }, fonts] = await Promise.all([import("@udf-js/pdf"), loadPdfFonts()]);
-      const bytes = await writePdf(model, {
+      const baseName = sanitizeFileName(fileNameRef.current).replace(/\.udf$/iu, "");
+      const bytes = await writePdf(modelRef.current, {
         fonts,
-        title: fileName.replace(/\.udf$/i, ""),
+        title: baseName,
         author: "UDF-JS",
         ...(pdfPlanRef.current ? { pages: pdfPlanRef.current } : {})
       });
-      downloadFile(bytes, fileName.replace(/\.udf$/i, "") + ".pdf", "application/pdf");
+      downloadFile(bytes, baseName + ".pdf", "application/pdf");
+      postToHost(HANDOFF_MESSAGES.exported, {
+        format: "pdf",
+        fileName: baseName + ".pdf",
+        model: modelRef.current
+      }, bytes, "data");
       setMessage(
         "Belge PDF olarak dışa aktarıldı" +
         (issues.length ? ` (${issues.length} dönüşüm uyarısı; ayrıntılar durum çubuğunda).` : ".")
@@ -434,6 +702,7 @@ export default function App() {
       setExporting(false);
     }
   }
+  exportPdfRef.current = exportPdf;
 
   async function exportWord() {
     setExportingWord(true);
@@ -441,15 +710,21 @@ export default function App() {
     setError(null);
     try {
       const { writeDocx } = await import("@udf-js/docx");
-      const bytes = await writeDocx(model, {
-        title: fileName.replace(/\.udf$/i, ""),
+      const baseName = sanitizeFileName(fileNameRef.current).replace(/\.udf$/iu, "");
+      const bytes = await writeDocx(modelRef.current, {
+        title: baseName,
         creator: "UDF-JS"
       });
       downloadFile(
         bytes,
-        fileName.replace(/\.udf$/i, "") + ".docx",
+        baseName + ".docx",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
       );
+      postToHost(HANDOFF_MESSAGES.exported, {
+        format: "docx",
+        fileName: baseName + ".docx",
+        model: modelRef.current
+      }, bytes, "data");
       setMessage("Belge Word (.docx) olarak dışa aktarıldı.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Word belgesi oluşturulamadı.");
@@ -457,16 +732,19 @@ export default function App() {
       setExportingWord(false);
     }
   }
+  exportWordRef.current = exportWord;
+
+  const busy = saving || exporting || exportingWord || loading;
 
   return (
     <main
-      className={`editor-app${dragActive ? " is-dragging" : ""}`}
+      className={`editor-app${dragActive ? " is-dragging" : ""}${embedded ? " is-embedded" : ""}`}
       onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
       onDragLeave={() => setDragActive(false)}
       onDrop={handleDrop}
     >
       <header className="editor-topbar">
-        <div className="editor-brand">
+        <div className={`editor-brand${embedded ? " embed-hide" : ""}`}>
           <span className="brand-mark">U</span>
           <span>UDF-JS</span>
           <span className="brand-version">v{__APP_VERSION__}</span>
@@ -478,29 +756,44 @@ export default function App() {
             const value = event.currentTarget.value;
             fileNameRef.current = value;
             setFileName(value);
+            dirtyRef.current = true;
+            setDirty(true);
             scheduleAutosave();
           }}
           aria-label="Dosya adı"
+          title="Dosya adı"
           spellCheck={false}
         />
+        <span className={`save-state${dirty ? " is-dirty" : lastSavedAt ? " is-saved" : ""}`}>
+          {dirty
+            ? "Kaydedilmedi"
+            : lastSavedAt
+              ? `Kaydedildi ${new Date(lastSavedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`
+              : "Hazır"}
+        </span>
         <div className="topbar-actions">
           {installAvailable && (
-            <button type="button" className="button" onClick={promptInstall}>Uygulamayı yükle</button>
+            <button type="button" className="button embed-hide" onClick={promptInstall}>Uygulamayı yükle</button>
           )}
-          <button type="button" className="button" onClick={openSample} disabled={loading}>Örnek</button>
-          <button type="button" className="button" onClick={openTemplateGallery} disabled={loading}>Şablonlar</button>
-          <label className="button">
+          <button type="button" className="button embed-hide" onClick={openSample} disabled={loading}>Örnek</button>
+          <button type="button" className="button embed-hide" onClick={openTemplateGallery} disabled={loading}>Şablonlar</button>
+          <label className="button embed-hide">
             Aç
             <input type="file" accept=".udf,application/zip,application/octet-stream" hidden onChange={handleFileChange} />
           </label>
-          <button type="button" className="button" onClick={newDocument} disabled={loading}>Yeni</button>
-          <button type="button" className="button" onClick={exportPdf} disabled={saving || exporting || exportingWord || loading}>
+          <button type="button" className="button embed-hide" onClick={newDocument} disabled={loading}>Yeni</button>
+          <button type="button" className="button" onClick={exportPdf} disabled={busy}>
             {exporting ? "PDF hazırlanıyor…" : "PDF"}
           </button>
-          <button type="button" className="button" onClick={exportWord} disabled={saving || exporting || exportingWord || loading}>
+          <button type="button" className="button" onClick={exportWord} disabled={busy}>
             {exportingWord ? "Word hazırlanıyor…" : "Word"}
           </button>
-          <button type="button" className="button button-primary" onClick={save} disabled={saving || exporting || exportingWord || loading}>
+          {hostConnected && (
+            <button type="button" className="button" onClick={sendToHost} disabled={busy}>
+              {saving ? "Gönderiliyor…" : "Gönder"}
+            </button>
+          )}
+          <button type="button" className="button button-primary" onClick={save} disabled={busy}>
             {saving ? "Kaydediliyor…" : "Kaydet"}
           </button>
         </div>
@@ -534,19 +827,19 @@ export default function App() {
       />
 
       <ErrorBoundary>
-      <EditorView
-        model={model}
-        issues={issues}
-        fileName={fileName}
-        pdfPlanRef={pdfPlanRef}
-        onSave={save}
-        saving={saving}
-        saveMessage={message}
-        saveError={error}
-        showSave={false}
-        onChange={handleModelChange}
-        draftStatus={draftStatus}
-      />
+        <EditorView
+          model={model}
+          issues={issues}
+          fileName={fileName}
+          pdfPlanRef={pdfPlanRef}
+          onSave={save}
+          saving={saving}
+          saveMessage={message}
+          saveError={error}
+          showSave={false}
+          onChange={handleModelChange}
+          draftStatus={draftStatus}
+        />
       </ErrorBoundary>
     </main>
   );

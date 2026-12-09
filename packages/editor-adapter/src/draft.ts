@@ -1,4 +1,7 @@
 import type { DocumentAsset, UdfDocument } from "@udf-js/core";
+import { validateDocumentModel } from "@udf-js/validator";
+import { encodeBase64 } from "./base64.js";
+import { normalizeDocumentModel } from "./document.js";
 
 /** Stable storage key for the browser editor's single autosaved draft. */
 export const DRAFT_STORAGE_KEY = "udf-js:draft:v1";
@@ -19,43 +22,6 @@ export class DraftTooLargeError extends Error {
   }
 }
 
-const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-function encodeBase64(bytes: Uint8Array): string {
-  let output = "";
-  for (let index = 0; index < bytes.length; index += 3) {
-    const first = bytes[index]!;
-    const hasSecond = index + 1 < bytes.length;
-    const hasThird = index + 2 < bytes.length;
-    const second = hasSecond ? bytes[index + 1]! : 0;
-    const third = hasThird ? bytes[index + 2]! : 0;
-    output += BASE64_ALPHABET[first >>> 2]!;
-    output += BASE64_ALPHABET[((first & 3) << 4) | (second >>> 4)]!;
-    output += hasSecond ? BASE64_ALPHABET[((second & 15) << 2) | (third >>> 6)]! : "=";
-    output += hasThird ? BASE64_ALPHABET[third & 63]! : "=";
-  }
-  return output;
-}
-
-function decodeBase64(value: string): Uint8Array {
-  const clean = value.replace(/=+$/u, "");
-  const output: number[] = [];
-  let accumulator = 0;
-  let bitCount = 0;
-
-  for (const character of clean) {
-    const digit = BASE64_ALPHABET.indexOf(character);
-    if (digit < 0) throw new Error("Geçersiz base64 verisi.");
-    accumulator = (accumulator << 6) | digit;
-    bitCount += 6;
-    if (bitCount >= 8) {
-      bitCount -= 8;
-      output.push((accumulator >>> bitCount) & 0xff);
-    }
-  }
-  return new Uint8Array(output);
-}
-
 interface SerializedAsset extends Omit<DocumentAsset, "data"> {
   data: string;
 }
@@ -68,13 +34,6 @@ function toSerializable(model: UdfDocument): SerializedModel {
   return {
     ...model,
     assets: model.assets.map((asset) => ({ ...asset, data: encodeBase64(asset.data) }))
-  };
-}
-
-function fromSerializable(model: SerializedModel): UdfDocument {
-  return {
-    ...model,
-    assets: model.assets.map((asset) => ({ ...asset, data: decodeBase64(asset.data) }))
   };
 }
 
@@ -108,19 +67,14 @@ export function parseDraft(serialized: string | null | undefined): EditorDraft |
   if (typeof parsed.fileName !== "string" || typeof parsed.savedAt !== "number") return undefined;
   if (!isRecord(parsed.model)) return undefined;
 
-  const model = parsed.model;
-  if (!Array.isArray(model.blocks) || !Array.isArray(model.assets) || !isRecord(model.page)) {
-    return undefined;
-  }
+  const model = normalizeDocumentModel(parsed.model);
+  if (!model) return undefined;
+  if (!validateDocumentModel(model).valid) return undefined;
 
-  try {
-    return {
-      version: 1,
-      fileName: parsed.fileName,
-      savedAt: parsed.savedAt,
-      model: fromSerializable(model as unknown as SerializedModel)
-    };
-  } catch {
-    return undefined;
-  }
+  return {
+    version: 1,
+    fileName: parsed.fileName,
+    savedAt: parsed.savedAt,
+    model
+  };
 }

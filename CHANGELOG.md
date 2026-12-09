@@ -3,22 +3,51 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
-## Yayınlanmamış
+## 0.4.0 — 2026-12-09
 
-### Başka uygulamalardan belge aktarımı
+### Tam kapsamlı düzenleme
 
-- Editör artık `?import=<anahtar>` (aynı kaynakta `localStorage`) ve `#udf=<base64url>`
-  (kaynaklar arası, küçük belgeler) ile dışarıdan belge açabiliyor.
-- Aktarım, editörün otomatik taslak zarfını kullanır; `@udf-js/core` ile üretilen modeller
-  doğrudan düzenlenebilir. Var olan taslak silinmez, `udf-js:draft:v1:prev` anahtarına yedeklenir.
-- Kullanım: CDR Analiz raporundaki **Editörde düzenle** düğmesi.
+- **Sayfa no paneli:** üst/alt bilgiye sayfa numarası ekleme; hizalama, toplam
+  sayfa, ön/son metin, başlangıç numarası ve punto. Numara editörde,
+  thumbnail’larda, PDF ve Word çıktısında görünür.
+- **Sayfa paneli:** mm bazında özel kenar boşlukları, yön ve üst/alt bilgi
+  konumları.
+- **Paragraf paneli:** sol/sağ/ilk satır girintileri sayısal olarak.
+- **Metin vurgusu:** vurgu rengi ve vurguyu kaldırma.
+- **Tablo hücresi:** arka plan rengi, dikey hizalama, sağdaki hücreyle
+  birleştirme ve birleşik hücreyi bölme.
+- **Kayıt güvenliği:** kayıt öncesi model doğrulama; kaydedilmemiş
+  değişiklikte Yeni/Örnek/Şablon/Aç onayı ve sekme kapanış uyarısı.
+- Dosya adı temizleme, 200 MB dosya ön kontrolü ve daha açıklayıcı hatalar.
+- Sayfa göstergesi belge sayfa numarasıyla karışmayacak biçimde `1 / 2` olarak
+  sadeleştirildi.
 
-### UDF dosyası aktarımı ve çökme koruması
+### Akis ve CDR Analiz entegrasyonu
 
-- Editör `?importFile=<anahtar>` (aynı kaynakta `localStorage`) ve `#udffile=<base64url>`
-  ile üretilmiş bir UDF (zip) belgesini açabiliyor; mevcut `?import` / `#udf` model yolu korunuyor.
-- Düzenlenebilir görünüm çökerse beyaz ekran yerine açıklayıcı panel gösterilir
-  (`ErrorBoundary`); belge dosyası değişmez.
+- `?import`, `?importFile`, `#udf`, `#udffile` geriye dönük uyumlu.
+- `?model`, `?file`, `?handoff` eş anlamlıları; `?embed=1`, `?parentOrigin=`,
+  `?returnUrl=`, `?sendOnSave=`, `?source=` seçenekleri.
+- `postMessage` protokolü: `udf-js:ready`, `open`, `request-document`, `save`,
+  `export`, `document-loaded`, `document-changed`, `document-saved`,
+  `document-exported`, `error`.
+- Aynı origin iframe için `window.UdfJsEditor` API'si
+  (`openModel`, `openUdf`, `getModel`, `save`, `sendToHost`, `exportPdf`,
+  `exportWord`).
+- Ana uygulama bağlıyken üst çubukta **Gönder** düğmesi; kaydetme sonrası UDF
+  baytları ana uygulamaya gönderilir.
+- Handoff anahtarı yalnızca belge başarıyla açıldıktan sonra silinir; bozuk
+  payload boş belge açmaz, hata gösterir.
+- Sözleşme: `docs/integration.md`.
+
+### Kararlılık ve sürdürülebilirlik
+
+- Belge değişiminde `contentEditable` DOM artıkları temizlenir; liste ↔ düz
+  paragraf geçişlerinde eski metin kalmaz.
+- Gelen modeller normalize edilir; eksik koleksiyonlar varsayılanlarla
+  tamamlanır, geçersiz modeller reddedilir. Tek görsel sınırı 96 MiB.
+- `@udf-js/editor-adapter` yeni `handoff`, `page-number`, `document` ve
+  `base64` modülleriyle genişletildi; 168 birim testi geçiyor.
+- Denetim ve eylem planı: `docs/editor-denetim-raporu.md`.
 
 ## 0.3.8 — 2026-12-08
 

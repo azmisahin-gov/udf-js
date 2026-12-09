@@ -25,11 +25,19 @@ version on focus and every 30 minutes; when one is ready the editor shows
 - Rich text, real UYAP lists, tables (nested tables in the model), images,
   headers/footers, page numbers, page breaks, paragraph spacing, find & replace,
   undo/redo, autosave drafts, browser-side PDF and Word export, and print.
+- Header/footer **page-number panel** (alignment, total pages, prefix/suffix,
+  start number, font size) that is rendered in the editor, thumbnails, PDF and Word.
+- Custom page margins in millimetres, header/footer offsets, page orientation,
+  paragraph left/right/first-line indents, text highlight, table-cell background
+  and vertical alignment, and table-cell merge/split.
 - Automatic pagination in the editor (DOM-measured heights), paragraph splitting
   at line boundaries, table splitting at row boundaries, a real page counter,
   previous/next controls, a page picker and a page-thumbnail panel. PDF export
   follows the editor's page plan, so page counts and paragraph/table fragments
   stay aligned.
+- Host integration through URL handoff, `postMessage` and `window.UdfJsEditor`;
+  Akis and CDR Analiz can open a model, let the user edit it, and receive the
+  edited UDF back.
 - Zoom presets (50–200%) with fit-page and fit-width modes.
 
 ## Current capabilities
@@ -52,26 +60,45 @@ version on focus and every 30 minutes; when one is ready the editor shows
 
 ## Opening documents handed off by other apps
 
-The editor accepts a document from another application on the same origin without a file dialog:
+The editor accepts a document from another application without a file dialog, and it can send the
+edited UDF back to the host. The full contract, payload shapes, message table and security notes live
+in [`docs/integration.md`](docs/integration.md). Akis and CDR Analiz are supported through the same
+stable surface.
 
 - `?import=<key>` — JSON draft stored in `localStorage` under `<key>` (same origin, no URL size limit).
-  The key is removed after it is read; an existing autosave draft is preserved under
-  `udf-js:draft:v1:prev` instead of being overwritten.
+  The key is removed only after the document is adopted successfully; an existing autosave draft is
+  preserved under `udf-js:draft:v1:prev` instead of being overwritten.
 - `#udf=<base64url>` — the same JSON draft encoded in the URL fragment. Works across origins
   (for example when the sending app and the editor are on different hosts) and for small reports.
 - `?importFile=<key>` — a generated `.udf` (zip) document stored as base64 under `<key>`; the editor
   runs its normal reader, so the result is the same as opening the file with **Open**.
 - `#udffile=<base64url>` — the same UDF bytes in the URL fragment (cross-origin, small documents).
+- `postMessage` — hosts can send `udf-js:open`, request the current document, save, or export.
+- `window.UdfJsEditor` — same-origin iframe API (`openModel`, `openUdf`, `getModel`, `save`,
+  `sendToHost`, `exportPdf`, `exportWord`).
+- `?embed=1` — compact host-embedded chrome; `?parentOrigin=` restricts inbound messages;
+  `?returnUrl=` and `?source=` are carried back in editor events.
 
 ```ts
-// Sender (any app on the same origin)
-localStorage.setItem("udf-js:handoff:abc", JSON.stringify({ version: 1, fileName: "rapor.udf", savedAt: Date.now(), model }));
-window.open("https://azmisahin-gov.github.io/udf-js/editor/?import=udf-js:handoff:abc", "_blank");
+import { buildHandoffUrl } from "@udf-js/editor-adapter";
+
+const url = buildHandoffUrl("https://azmisahin-gov.github.io/udf-js/editor/", {
+  model,
+  fileName: "rapor.udf",
+  storage: window.localStorage,          // same-origin; omit for a #udf fragment
+  parentOrigin: "https://akis.example",
+  returnUrl: "https://akis.example/rapor/123",
+  embed: true,
+  sendOnSave: true,
+  source: "akis"
+});
+window.open(url, "_blank");
 ```
 
 The payload is the same envelope the editor autosaves (`packages/editor-adapter` `serializeDraft`),
-so models built with `@udf-js/core` round-trip. The editor shows a short "document transferred" notice and
-keeps editing, saving, PDF and Word export unchanged.
+so models built with `@udf-js/core` round-trip. The editor validates and normalizes incoming models,
+shows a short "document transferred" notice, and posts `udf-js:document-saved` with the edited UDF
+bytes after **Save** or **Send**.
 
 ## Packages and applications
 
@@ -172,6 +199,8 @@ Never commit confidential, personal, or unredacted legal documents. Public fixtu
 - [Observed UDF 1.8 structures](docs/format-spec/observed-structures.md)
 - [Supplied sample inventory](docs/format-spec/sample-inventory.md)
 - [Official form examples versus correspondence rules](docs/format-spec/official-template-sources.md)
+- [Host integration contract (Akis, CDR Analiz)](docs/integration.md)
+- [Editor audit report and action plan](docs/editor-denetim-raporu.md)
 - [Development roadmap](docs/development-roadmap.md)
 - [Changelog](CHANGELOG.md)
 - [Runnable SDK examples](apps/playground/README.md)

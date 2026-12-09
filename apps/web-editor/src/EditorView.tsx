@@ -6,11 +6,13 @@ import {
   useState,
   type ChangeEvent,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent
+  type PointerEvent as ReactPointerEvent,
+  type SyntheticEvent
 } from "react";
 import type {
   DocumentBlock,
   ImageBlock,
+  PageSectionAttributes,
   ParagraphBlock,
   ParagraphRun,
   TableBlock,
@@ -25,16 +27,22 @@ import {
   createEditorHistory,
   insertTableColumn,
   insertTableRow,
+  mergeTableCellRight,
+  pageNumberText,
+  removePageNumberAttributes,
   removeTableColumn,
   removeTableRow,
   replaceInRuns,
   resizeImageWidth,
   runsToHtml,
   splitRuns,
+  splitTableCell,
   type EditorHistory
 } from "@udf-js/editor-adapter";
 import { parseRunsFromElement } from "./rich-text-dom.js";
 import { sliceRuns, spliceRuns } from "./runs.js";
+import PageNumberPanel from "./PageNumberPanel.js";
+import PageSettingsPanel, { type PageSettingsPatch } from "./PageSettingsPanel.js";
 import { PageThumbnail } from "./PageThumbnail.js";
 import { paginateBlocks, pageContentHeight, paragraphTextLength, type TableRange } from "./pagination.js";
 
@@ -345,7 +353,9 @@ export default function EditorView({
   pdfPlanRef
 }: EditorViewProps) {
   const [revision, setRevision] = useState(0);
+  const [documentEpoch, setDocumentEpoch] = useState(0);
   const [selection, setSelection] = useState<Selection>(null);
+  const [pageNumberTarget, setPageNumberTarget] = useState<"header" | "footer">("footer");
   const [autoFocusIndex, setAutoFocusIndex] = useState<number | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(readStoredZoom);
@@ -440,10 +450,23 @@ export default function EditorView({
     onChangeRef.current?.();
   };
 
-  useEffect(() => {
+  const modelIdentity = useRef(model);
+  useLayoutEffect(() => {
+    if (modelIdentity.current === model) return;
+    modelIdentity.current = model;
+    // contentEditable owns its child DOM; remount the page tree so a newly
+    // adopted document cannot leave stale paragraph text behind.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    measuredBlocks.current.clear();
+    measuredRows.current.clear();
+    blockRefs.current = [];
+    rowRefs.current.clear();
+    setDocumentEpoch((value) => value + 1);
     historyRef.current?.reset();
     setSelection(null);
     setAutoFocusIndex(null);
+    setPageNumberTarget("footer");
+    setLocalError(null);
     setHistoryState({ canUndo: false, canRedo: false });
   }, [model]);
 
@@ -524,6 +547,11 @@ export default function EditorView({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [findOpen]);
+
+  useEffect(() => {
+    if (selection?.kind === "header") setPageNumberTarget("header");
+    else if (selection?.kind === "footer") setPageNumberTarget("footer");
+  }, [selection]);
 
   const selectedParagraph = getParagraph(model, selection);
   const selectedMarks = selectedParagraph ? firstMarks(selectedParagraph) : undefined;
@@ -675,6 +703,43 @@ export default function EditorView({
         orientation: model.page.orientation === "portrait" ? "landscape" : "portrait"
       };
     });
+  }
+
+  function updatePageSettings(patch: PageSettingsPatch) {
+    commit(() => {
+      model.page = {
+        ...model.page,
+        ...patch,
+        margins: patch.margins ? { ...model.page.margins, ...patch.margins } : model.page.margins
+      };
+    });
+  }
+
+  function updatePageNumber(attributes: PageSectionAttributes) {
+    commit(() => {
+      if (pageNumberTarget === "header") model.headerAttributes = attributes;
+      else model.footerAttributes = attributes;
+    });
+  }
+
+  function removePageNumber() {
+    commit(() => {
+      if (pageNumberTarget === "header") {
+        model.headerAttributes = removePageNumberAttributes(model.headerAttributes);
+      } else {
+        model.footerAttributes = removePageNumberAttributes(model.footerAttributes);
+      }
+    });
+  }
+
+  function handlePanelToggle(event: SyntheticEvent<HTMLDetailsElement>) {
+    const current = event.currentTarget;
+    if (!current.open) return;
+    const toolbar = current.parentElement;
+    if (!toolbar) return;
+    for (const panel of toolbar.querySelectorAll<HTMLDetailsElement>("details.tool-details")) {
+      if (panel !== current) panel.open = false;
+    }
   }
 
   function replaceAll() {
@@ -873,6 +938,35 @@ export default function EditorView({
     const cell = table.rows[selection.row]?.cells[selection.cell];
     if (!cell) return;
     commit(() => clearTableCell(cell, emptyParagraph));
+  }
+
+  function mergeCurrentCellRight() {
+    const position = cellPosition();
+    if (!position) return;
+    commit(() => {
+      if (mergeTableCellRight(position.table, position.row, position.cell)) {
+        setSelection({ kind: "cell", tableIndex: position.tableIndex, row: position.row, cell: position.cell, blockIndex: 0 });
+      }
+    });
+  }
+
+  function splitCurrentCell() {
+    const position = cellPosition();
+    if (!position) return;
+    commit(() => {
+      if (splitTableCell(position.table, position.row, position.cell, emptyTableCell)) {
+        setSelection({ kind: "cell", tableIndex: position.tableIndex, row: position.row, cell: position.cell, blockIndex: 0 });
+      }
+    });
+  }
+
+  function updateCurrentCell(patch: Partial<TableCell>) {
+    const position = cellPosition();
+    if (!position) return;
+    commit(() => {
+      const cell = position.table.rows[position.row]?.cells[position.cell];
+      if (cell) Object.assign(cell, patch);
+    });
   }
 
   function deleteTableAt(tableIndex: number) {
@@ -1154,30 +1248,43 @@ export default function EditorView({
     handle.addEventListener("pointercancel", onEnd);
   }
 
-  function renderSectionBlocks(blocks: DocumentBlock[], kind: "header" | "footer") {
-    return blocks.map((block, index) => {
-      if (block.type === "paragraph") {
-        return (
-          <EditableParagraph
-            key={`${kind}-${index}`}
-            block={block}
-            selected={selection?.kind === kind && selection.index === index}
-            onFocus={() => setSelection({ kind, index })}
-            onRuns={(runs) => editRuns(block, runs, `${kind}:${index}`)}
-          />
-        );
-      }
-      if (block.type === "image") {
-        return (
-          <div className={`editor-image-block ${kind}`} key={`${kind}-${index}`}>
-            {imageDataUrl(model, block.assetId)
-              ? <img src={imageDataUrl(model, block.assetId)} alt={block.alt ?? ""} style={{ width: block.width ? `${block.width}pt` : undefined, maxWidth: "100%", height: "auto" }} />
-              : <span className="editor-image-missing">Görsel bulunamadı</span>}
-          </div>
-        );
-      }
-      return null;
-    });
+  function renderSectionBlocks(blocks: DocumentBlock[], kind: "header" | "footer", pageIndex: number, totalPages: number) {
+    const attributes = kind === "header" ? model.headerAttributes : model.footerAttributes;
+    const number = pageNumberText(attributes, pageIndex, totalPages);
+    return [
+      ...blocks.map((block, index) => {
+        if (block.type === "paragraph") {
+          return (
+            <EditableParagraph
+              key={`${kind}-${documentEpoch}-${index}`}
+              block={block}
+              selected={selection?.kind === kind && selection.index === index}
+              onFocus={() => setSelection({ kind, index })}
+              onRuns={(runs) => editRuns(block, runs, `${kind}:${index}`)}
+            />
+          );
+        }
+        if (block.type === "image") {
+          return (
+            <div className={`editor-image-block ${kind}`} key={`${kind}-${documentEpoch}-${index}`}>
+              {imageDataUrl(model, block.assetId)
+                ? <img src={imageDataUrl(model, block.assetId)} alt={block.alt ?? ""} style={{ width: block.width ? `${block.width}pt` : undefined, maxWidth: "100%", height: "auto" }} />
+                : <span className="editor-image-missing">Görsel bulunamadı</span>}
+            </div>
+          );
+        }
+        return null;
+      }),
+      number ? (
+        <div
+          key={`${kind}-page-number`}
+          className="editor-page-number"
+          style={{ textAlign: number.alignment, ...marksStyle(number.marks) }}
+        >
+          {number.text}
+        </div>
+      ) : null
+    ];
   }
 
   function renderBodyBlock(
@@ -1202,7 +1309,7 @@ export default function EditorView({
         : block;
       return (
         <EditableParagraph
-          key={`body-${index}-${paragraphRange?.start ?? 0}`}
+          key={`body-p-${documentEpoch}-${index}-${paragraphRange?.start ?? 0}-${listMarkers.get(index) ? "list" : "plain"}`}
           block={fragment}
           selected={selection?.kind === "body" && selection.index === index}
           autoFocus={autoFocusIndex === index && isFirst}
@@ -1231,7 +1338,7 @@ export default function EditorView({
       const imageSelected = selection?.kind === "body" && selection.index === index;
       return (
         <div
-          key={`body-${index}`}
+          key={`body-i-${documentEpoch}-${index}`}
           ref={(element) => { blockRefs.current[index] = element; }}
           className={`editor-image-block${imageSelected ? " is-selected" : ""}`}
           onClick={() => setSelection({ kind: "body", index })}
@@ -1262,7 +1369,7 @@ export default function EditorView({
       );
       return (
         <div
-          key={`body-${index}-${tableRange?.start ?? 0}`}
+          key={`body-t-${documentEpoch}-${index}-${tableRange?.start ?? 0}`}
           className={`editor-table-wrap${toolsVisible ? " is-selected" : ""}`}
         >
           {toolsVisible && (
@@ -1276,6 +1383,46 @@ export default function EditorView({
               <button type="button" onClick={() => insertColumn("right")} disabled={!cellSelected} title="Sağa sütun ekle">→ Ekle</button>
               <button type="button" onClick={removeColumn} disabled={!cellSelected || (block.rows[0]?.cells.length ?? 0) <= 1}>Sil</button>
               <button type="button" onClick={clearCurrentCell} disabled={!cellSelected}>Hücreyi temizle</button>
+              <button
+                type="button"
+                onClick={mergeCurrentCellRight}
+                disabled={!cellSelected || !cellSelected || (block.rows[selection?.kind === "cell" ? selection.row : 0]?.cells.length ?? 0) <= 1}
+                title="Seçili hücreyi sağındakiyle birleştir"
+              >
+                Sağla birleştir
+              </button>
+              <button type="button" onClick={splitCurrentCell} disabled={!cellSelected} title="Birleşik hücreyi böl">
+                Böl
+              </button>
+              <label className="table-color-label" title="Hücre arka plan rengi">
+                Renk
+                <input
+                  type="color"
+                  aria-label="Hücre arka plan rengi"
+                  disabled={!cellSelected}
+                  value={
+                    selection?.kind === "cell"
+                      ? block.rows[selection.row]?.cells[selection.cell]?.backgroundColor ?? "#ffffff"
+                      : "#ffffff"
+                  }
+                  onChange={(event) => updateCurrentCell({ backgroundColor: event.currentTarget.value })}
+                />
+              </label>
+              <select
+                className="table-align-select"
+                aria-label="Hücre dikey hizalaması"
+                disabled={!cellSelected}
+                value={
+                  selection?.kind === "cell"
+                    ? block.rows[selection.row]?.cells[selection.cell]?.verticalAlign ?? "top"
+                    : "top"
+                }
+                onChange={(event) => updateCurrentCell({ verticalAlign: event.currentTarget.value as TableCell["verticalAlign"] })}
+              >
+                <option value="top">Üst</option>
+                <option value="middle">Orta</option>
+                <option value="bottom">Alt</option>
+              </select>
               <button type="button" className="danger" onClick={() => deleteTableAt(index)}>Tabloyu sil</button>
             </div>
           )}
@@ -1292,7 +1439,7 @@ export default function EditorView({
                 const rowIndex = (tableRange?.start ?? 0) + localRowIndex;
                 return (
                 <tr
-                  key={rowIndex}
+                  key={`${documentEpoch}-${index}-${rowIndex}`}
                   ref={(element) => {
                     const rows = rowRefs.current.get(index) ?? new Map<number, HTMLTableRowElement>();
                     if (element) {
@@ -1325,7 +1472,7 @@ export default function EditorView({
                         if (cellBlock.type === "paragraph") {
                           return (
                             <EditableParagraph
-                              key={cellBlockIndex}
+                              key={`${documentEpoch}-${index}-${rowIndex}-${cellIndex}-${cellBlockIndex}`}
                               block={cellBlock}
                               selected={cellSelected}
                               onFocus={() => setSelection({ kind: "cell", tableIndex: index, row: rowIndex, cell: cellIndex, blockIndex: cellBlockIndex })}
@@ -1389,13 +1536,13 @@ export default function EditorView({
         </div>
 
         <div className="toolbar-group">
-          <button type="button" className={`tool${selectedMarks?.bold ? " is-active" : ""}`} title="Kalın" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("bold")}><strong>B</strong></button>
-          <button type="button" className={`tool${selectedMarks?.italic ? " is-active" : ""}`} title="İtalik" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("italic")}><em>I</em></button>
-          <button type="button" className={`tool${selectedMarks?.underline ? " is-active" : ""}`} title="Altı çizili" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("underline")}><u>U</u></button>
-          <button type="button" className={`tool${selectedMarks?.strikethrough ? " is-active" : ""}`} title="Üstü çizili" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("strikeThrough")}><s>S</s></button>
-          <button type="button" className={`tool${selectedMarks?.superscript ? " is-active" : ""}`} title="Üst simge (Ctrl+Shift+.)" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("superscript")}>x²</button>
-          <button type="button" className={`tool${selectedMarks?.subscript ? " is-active" : ""}`} title="Alt simge (Ctrl+Shift+,)" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("subscript")}>x₂</button>
-          <button type="button" className="tool" title="Biçimi temizle (Ctrl+\)" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("removeFormat")}>Tx</button>
+          <button type="button" className={`tool${selectedMarks?.bold ? " is-active" : ""}`} title="Kalın" aria-label="Kalın" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("bold")}><strong>B</strong></button>
+          <button type="button" className={`tool${selectedMarks?.italic ? " is-active" : ""}`} title="İtalik" aria-label="İtalik" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("italic")}><em>I</em></button>
+          <button type="button" className={`tool${selectedMarks?.underline ? " is-active" : ""}`} title="Altı çizili" aria-label="Altı çizili" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("underline")}><u>U</u></button>
+          <button type="button" className={`tool${selectedMarks?.strikethrough ? " is-active" : ""}`} title="Üstü çizili" aria-label="Üstü çizili" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("strikeThrough")}><s>S</s></button>
+          <button type="button" className={`tool${selectedMarks?.superscript ? " is-active" : ""}`} title="Üst simge (Ctrl+Shift+.)" aria-label="Üst simge" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("superscript")}>x²</button>
+          <button type="button" className={`tool${selectedMarks?.subscript ? " is-active" : ""}`} title="Alt simge (Ctrl+Shift+,)" aria-label="Alt simge" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("subscript")}>x₂</button>
+          <button type="button" className="tool" title="Biçimi temizle (Ctrl+\)" aria-label="Biçimi temizle" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => applyInlineFormat("removeFormat")}>Tx</button>
         </div>
 
         <div className="toolbar-group">
@@ -1430,6 +1577,30 @@ export default function EditorView({
             disabled={!selectedParagraph}
             onChange={(event) => updateSelectedParagraph((block) => applyMarks(block, { color: event.currentTarget.value }))}
           />
+          <input
+            className="tool-color"
+            type="color"
+            aria-label="Vurgu rengi"
+            title="Vurgu rengi"
+            value={selectedMarks?.background ?? "#fff3a3"}
+            disabled={!selectedParagraph}
+            onChange={(event) => updateSelectedParagraph((block) => applyMarks(block, { background: event.currentTarget.value }))}
+          />
+          <button
+            type="button"
+            className="tool"
+            title="Vurguyu kaldır"
+            aria-label="Vurguyu kaldır"
+            disabled={!selectedParagraph}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => updateSelectedParagraph((block) => {
+              for (const run of block.runs) {
+                if (run.type === "text") delete run.marks?.background;
+              }
+            })}
+          >
+            ▨
+          </button>
         </div>
 
         <div className="toolbar-group">
@@ -1439,6 +1610,7 @@ export default function EditorView({
               type="button"
               className={`tool${selectedAlignment === alignment ? " is-active" : ""}`}
               title={{ left: "Sola hizala", center: "Ortala", right: "Sağa hizala", justify: "İki yana yasla" }[alignment]}
+              aria-label={{ left: "Sola hizala", center: "Ortala", right: "Sağa hizala", justify: "İki yana yasla" }[alignment]}
               disabled={!selectedParagraph}
               onClick={() => updateSelectedParagraph((block) => { block.alignment = alignment; })}
             >
@@ -1447,7 +1619,7 @@ export default function EditorView({
           ))}
         </div>
 
-        <details className="tool-details">
+        <details className="tool-details" name="editor-panel" onToggle={handlePanelToggle}>
           <summary className="tool tool-wide" title="Paragraf aralıkları ve girinti">Paragraf ▾</summary>
           <div className="paragraph-panel">
             <label>
@@ -1472,6 +1644,60 @@ export default function EditorView({
                 <option value="0.5">1,5</option>
                 <option value="1">2,0</option>
               </select>
+            </label>
+            <label>
+              Sol girinti (pt)
+              <input
+                type="number"
+                min={0}
+                max={360}
+                step={1}
+                value={Math.round(selectedParagraph?.leftIndent ?? 0)}
+                disabled={!selectedParagraph}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  updateSelectedParagraph((block) => {
+                    if (!value) delete block.leftIndent;
+                    else block.leftIndent = Math.max(0, value);
+                  });
+                }}
+              />
+            </label>
+            <label>
+              Sağ girinti (pt)
+              <input
+                type="number"
+                min={0}
+                max={360}
+                step={1}
+                value={Math.round(selectedParagraph?.rightIndent ?? 0)}
+                disabled={!selectedParagraph}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  updateSelectedParagraph((block) => {
+                    if (!value) delete block.rightIndent;
+                    else block.rightIndent = Math.max(0, value);
+                  });
+                }}
+              />
+            </label>
+            <label>
+              İlk satır (pt)
+              <input
+                type="number"
+                min={0}
+                max={360}
+                step={0.5}
+                value={Math.round((selectedParagraph?.firstLineIndent ?? 0) * 10) / 10}
+                disabled={!selectedParagraph}
+                onChange={(event) => {
+                  const value = Number(event.currentTarget.value);
+                  updateSelectedParagraph((block) => {
+                    if (!value) delete block.firstLineIndent;
+                    else block.firstLineIndent = Math.max(0, value);
+                  });
+                }}
+              />
             </label>
             <label>
               Önce
@@ -1541,6 +1767,22 @@ export default function EditorView({
           </div>
         </details>
 
+        <details className="tool-details" name="editor-panel" onToggle={handlePanelToggle}>
+          <summary className="tool tool-wide" title="Sayfa boyutu, yön ve kenar boşlukları">Sayfa ayarı ▾</summary>
+          <PageSettingsPanel page={model.page} onChange={updatePageSettings} />
+        </details>
+
+        <details className="tool-details" name="editor-panel" onToggle={handlePanelToggle}>
+          <summary className="tool tool-wide" title="Üst veya alt bilgiye sayfa numarası ekle">Sayfa no ▾</summary>
+          <PageNumberPanel
+            target={pageNumberTarget}
+            onTargetChange={setPageNumberTarget}
+            attributes={pageNumberTarget === "header" ? model.headerAttributes : model.footerAttributes}
+            onChange={updatePageNumber}
+            onRemove={removePageNumber}
+          />
+        </details>
+
         {selectedImage && (
           <div className="toolbar-group image-size-group">
             <span className="tool-label">Görsel</span>
@@ -1562,8 +1804,8 @@ export default function EditorView({
           <button type="button" className="tool tool-wide" onClick={insertTable}>Tablo ekle</button>
           <button type="button" className="tool tool-wide" onClick={addParagraph}>Paragraf</button>
           <button type="button" className="tool tool-wide" onClick={addPageBreak}>Sayfa sonu</button>
-          <button type="button" className={`tool${selectedParagraph?.bulleted ? " is-active" : ""}`} title="Madde işaretli liste" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleList("bullet")}>•</button>
-          <button type="button" className={`tool${selectedParagraph?.numbered ? " is-active" : ""}`} title="Numaralı liste" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleList("number")}>1.</button>
+          <button type="button" className={`tool${selectedParagraph?.bulleted ? " is-active" : ""}`} title="Madde işaretli liste" aria-label="Madde işaretli liste" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleList("bullet")}>•</button>
+          <button type="button" className={`tool${selectedParagraph?.numbered ? " is-active" : ""}`} title="Numaralı liste" aria-label="Numaralı liste" disabled={!selectedParagraph} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleList("number")}>1.</button>
           <button type="button" className="tool tool-wide" onClick={addHeader}>Üst bilgi</button>
           <button type="button" className="tool tool-wide" onClick={addFooter}>Alt bilgi</button>
           <button type="button" className="tool tool-wide" title="Sayfa yönünü değiştir" onClick={toggleOrientation}>
@@ -1582,13 +1824,13 @@ export default function EditorView({
         </div>
 
         <div className="toolbar-group">
-          <button type="button" className="tool" title="Yukarı taşı" disabled={selection?.kind !== "body"} onClick={() => moveBlock(-1)}>↑</button>
-          <button type="button" className="tool" title="Aşağı taşı" disabled={selection?.kind !== "body"} onClick={() => moveBlock(1)}>↓</button>
-          <button type="button" className="tool tool-danger" title="Seçili bloğu sil" disabled={!selection} onClick={deleteBlock}>Sil</button>
+          <button type="button" className="tool" title="Yukarı taşı" aria-label="Yukarı taşı" disabled={selection?.kind !== "body"} onClick={() => moveBlock(-1)}>↑</button>
+          <button type="button" className="tool" title="Aşağı taşı" aria-label="Aşağı taşı" disabled={selection?.kind !== "body"} onClick={() => moveBlock(1)}>↓</button>
+          <button type="button" className="tool tool-danger" title="Seçili bloğu sil" aria-label="Seçili bloğu sil" disabled={!selection} onClick={deleteBlock}>Sil</button>
         </div>
 
         <div className="toolbar-group">
-          <button type="button" className={`tool tool-wide${fitMode === "page" ? " is-active" : ""}`} title="Sayfayı ekrana sığdır" onClick={() => setFitMode("page")}>Sayfa</button>
+          <button type="button" className={`tool tool-wide${fitMode === "page" ? " is-active" : ""}`} title="Sayfayı ekrana sığdır" onClick={() => setFitMode("page")}>Sığdır</button>
           <button type="button" className={`tool tool-wide${fitMode === "width" ? " is-active" : ""}`} title="Sayfa genişliğine sığdır" onClick={() => setFitMode("width")}>Genişlik</button>
           <select
             className="tool-select tool-size"
@@ -1606,8 +1848,8 @@ export default function EditorView({
               <option key={percent} value={String(percent)}>{percent}%</option>
             ))}
           </select>
-          <button type="button" className="tool" title="Yakınlaştır" onClick={() => { setFitMode("none"); setZoom((value) => Math.min(2, value + 0.1)); }}>+</button>
-          <button type="button" className="tool" title="Uzaklaştır" onClick={() => { setFitMode("none"); setZoom((value) => Math.max(0.25, value - 0.1)); }}>−</button>
+          <button type="button" className="tool" title="Yakınlaştır" aria-label="Yakınlaştır" onClick={() => { setFitMode("none"); setZoom((value) => Math.min(2, value + 0.1)); }}>+</button>
+          <button type="button" className="tool" title="Uzaklaştır" aria-label="Uzaklaştır" onClick={() => { setFitMode("none"); setZoom((value) => Math.max(0.25, value - 0.1)); }}>−</button>
           <button type="button" className="tool tool-wide" title="Yazdır (Ctrl+P)" onClick={() => window.print()}>Yazdır</button>
         </div>
 
@@ -1685,7 +1927,7 @@ export default function EditorView({
         {pages.map((pageBlocks, pageIndex) => (
           <article
             className="editor-page"
-            key={`page-${pageIndex}`}
+            key={`page-${documentEpoch}-${pageIndex}`}
             ref={(element) => { pageRefs.current[pageIndex] = element; }}
             style={{
               width: `${widthMm}mm`,
@@ -1720,7 +1962,9 @@ export default function EditorView({
                 />
               );
             })()}
-            <header className="editor-page-header">{renderSectionBlocks(model.header, "header")}</header>
+            {(model.header.length > 0 || Boolean(model.headerAttributes["pageNumber-spec"])) && (
+              <header className="editor-page-header">{renderSectionBlocks(model.header, "header", pageIndex, pages.length)}</header>
+            )}
             <div className="editor-page-body">
               {pageBlocks.length > 0
                 ? pageBlocks.map(({ block, index, tableRange, paragraphRange, paragraphFirst, paragraphLast }) =>
@@ -1734,8 +1978,12 @@ export default function EditorView({
                   )
                 : <p className="editor-page-empty">Bu sayfa boş. Paragraf veya görsel ekleyin.</p>}
             </div>
-            <footer className="editor-page-footer">{renderSectionBlocks(model.footer, "footer")}</footer>
-            <span className="editor-page-index">Sayfa {pageIndex + 1} / {pages.length}</span>
+            {(model.footer.length > 0 || Boolean(model.footerAttributes["pageNumber-spec"])) && (
+              <footer className="editor-page-footer">{renderSectionBlocks(model.footer, "footer", pageIndex, pages.length)}</footer>
+            )}
+            <span className="editor-page-index" title={`Sayfa ${pageIndex + 1} / ${pages.length}`}>
+              {pageIndex + 1} / {pages.length}
+            </span>
           </article>
         ))}
       </div>
@@ -1748,6 +1996,7 @@ export default function EditorView({
               model={model}
               pageBlocks={pageBlocks}
               pageIndex={index}
+              totalPages={pages.length}
               current={currentPage === index + 1}
               assetUrl={(assetId) => imageDataUrl(model, assetId)}
               onSelect={() => pageRefs.current[index]?.scrollIntoView({ behavior: "smooth", block: "start" })}

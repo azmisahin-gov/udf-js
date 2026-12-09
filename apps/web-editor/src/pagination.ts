@@ -371,6 +371,12 @@ export function sectionHeight(
 }
 
 /** Approximate the body height left after page margins, header and footer. */
+function pageNumberHeight(attributes: UdfDocument["headerAttributes"]): number {
+  if (!attributes["pageNumber-spec"]) return 0;
+  const size = Number(attributes["pageNumber-fontSize"]);
+  return (Number.isFinite(size) && size > 0 ? size : 10) * 1.35 + 4;
+}
+
 export function pageContentHeight(
   document: UdfDocument,
   width: number,
@@ -378,11 +384,15 @@ export function pageContentHeight(
   family = DEFAULT_FONT_FAMILY,
   size = DEFAULT_FONT_SIZE
 ): number {
-  const header = document.header.length
-    ? sectionHeight(document.header, width, document, family, size) + 12
+  const hasHeader = document.header.length > 0 || Boolean(document.headerAttributes["pageNumber-spec"]);
+  const hasFooter = document.footer.length > 0 || Boolean(document.footerAttributes["pageNumber-spec"]);
+  const header = hasHeader
+    ? sectionHeight(document.header, width, document, family, size) +
+      pageNumberHeight(document.headerAttributes) + 12
     : 0;
-  const footer = document.footer.length
-    ? sectionHeight(document.footer, width, document, family, size) + 14
+  const footer = hasFooter
+    ? sectionHeight(document.footer, width, document, family, size) +
+      pageNumberHeight(document.footerAttributes) + 14
     : 0;
   return Math.max(
     48,

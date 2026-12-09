@@ -1,6 +1,14 @@
 import type { CSSProperties } from "react";
-import type { DocumentBlock, ImageBlock, ParagraphBlock, TableBlock, UdfDocument } from "@udf-js/core";
-import { runsToHtml } from "@udf-js/editor-adapter";
+import type {
+  DocumentBlock,
+  ImageBlock,
+  PageSectionAttributes,
+  ParagraphBlock,
+  TableBlock,
+  TextMarks,
+  UdfDocument
+} from "@udf-js/core";
+import { pageNumberText, runsToHtml } from "@udf-js/editor-adapter";
 import type { PageSlice, TableRange } from "./pagination.js";
 import { sliceRuns } from "./runs.js";
 
@@ -8,6 +16,7 @@ interface ThumbnailProps {
   model: UdfDocument;
   pageBlocks: PageSlice[];
   pageIndex: number;
+  totalPages: number;
   current: boolean;
   assetUrl: (assetId: string) => string | undefined;
   onSelect: () => void;
@@ -23,6 +32,38 @@ function paragraphStyle(block: ParagraphBlock): CSSProperties {
   if (block.spaceBefore !== undefined) style.marginTop = `${block.spaceBefore}pt`;
   if (block.spaceAfter !== undefined) style.marginBottom = `${block.spaceAfter}pt`;
   return style;
+}
+
+function marksStyle(marks: TextMarks): CSSProperties {
+  const decoration = [marks.underline ? "underline" : "", marks.strikethrough ? "line-through" : ""]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    fontWeight: marks.bold ? 700 : undefined,
+    fontStyle: marks.italic ? "italic" : undefined,
+    textDecoration: decoration || undefined,
+    fontFamily: marks.fontFamily,
+    fontSize: marks.fontSize ? `${marks.fontSize}pt` : undefined,
+    color: marks.color
+  };
+}
+
+function StaticPageNumber({
+  attributes,
+  pageIndex,
+  totalPages
+}: {
+  attributes: PageSectionAttributes;
+  pageIndex: number;
+  totalPages: number;
+}) {
+  const number = pageNumberText(attributes, pageIndex, totalPages);
+  if (!number) return null;
+  return (
+    <div className="thumb-page-number" style={{ textAlign: number.alignment, ...marksStyle(number.marks) }}>
+      {number.text}
+    </div>
+  );
 }
 
 function fragment(
@@ -149,7 +190,7 @@ function StaticSection({
   return blocks.map((block, index) => <StaticBlock key={index} block={block} assetUrl={assetUrl} />);
 }
 
-export function PageThumbnail({ model, pageBlocks, pageIndex, current, assetUrl, onSelect }: ThumbnailProps) {
+export function PageThumbnail({ model, pageBlocks, pageIndex, totalPages, current, assetUrl, onSelect }: ThumbnailProps) {
   const landscape = model.page.orientation === "landscape";
   const widthMm = ((landscape ? model.page.height : model.page.width) * 25.4) / 72;
   const heightMm = ((landscape ? model.page.width : model.page.height) * 25.4) / 72;
@@ -206,7 +247,12 @@ export function PageThumbnail({ model, pageBlocks, pageIndex, current, assetUrl,
               }}
             />
           )}
-          <div className="page-thumb-header"><StaticSection blocks={model.header} assetUrl={assetUrl} /></div>
+          {(model.header.length > 0 || Boolean(model.headerAttributes["pageNumber-spec"])) && (
+            <div className="page-thumb-header">
+              <StaticSection blocks={model.header} assetUrl={assetUrl} />
+              <StaticPageNumber attributes={model.headerAttributes} pageIndex={pageIndex} totalPages={totalPages} />
+            </div>
+          )}
           <div className="page-thumb-body">
             {pageBlocks.map((slice) => (
               <StaticBlock
@@ -221,7 +267,12 @@ export function PageThumbnail({ model, pageBlocks, pageIndex, current, assetUrl,
               />
             ))}
           </div>
-          <div className="page-thumb-footer"><StaticSection blocks={model.footer} assetUrl={assetUrl} /></div>
+          {(model.footer.length > 0 || Boolean(model.footerAttributes["pageNumber-spec"])) && (
+            <div className="page-thumb-footer">
+              <StaticSection blocks={model.footer} assetUrl={assetUrl} />
+              <StaticPageNumber attributes={model.footerAttributes} pageIndex={pageIndex} totalPages={totalPages} />
+            </div>
+          )}
         </div>
       </div>
       <span className="page-thumb-label">{pageIndex + 1}</span>
