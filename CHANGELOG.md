@@ -3,6 +3,17 @@
 Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numarası
 `apps/web-editor/package.json` içinde tutulur; `v*` etiketi GitHub Release üretir.
 
+## 0.4.2 — 2026-12-09
+
+### Tablo çerçevesi ve imza blokları
+
+- Tablo araçlarına **Hücreli / Kenarlıksız** seçimi, kenarlık rengi ve kalınlığı
+  eklendi. Kenarlıksız tablolar imza blokları için kullanılabilir.
+- Kenarlıksız tablolar UDF'ye `border="borderNone"` olarak yazılır; okuyucu bu
+  değeri `border.style = "none"` olarak modele aktarır. PDF ve DOCX de çerçevesiz
+  tabloyu destekler.
+- Yazıcı testlerine `borderNone` kapsamı eklendi.
+
 ## 0.4.1 — 2026-12-09
 
 ### Kullanıcı geri bildirimi düzeltmeleri
@@ -19,7 +30,7 @@ Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numa
 - **UYAP imleç düzeltmesi:** yazıcı, paragraf sonu `\n` karakterini son metin
   aralığına dahil eder. Böylece UYAP Editör'de cümlenin son karakterine ve
   satır sonuna imleç gelebilir. Tablo hücresi paragrafları da aynı kuralı kullanır.
-- Yazıcı testlerine paragraf ve hücre sonu `\n` kapsamı eklendi.
+- Yazıcı testlerine paragraf/hücre sonu `\n` kapsamı eklendi.
 
 ## 0.4.0 — 2026-12-09
 
@@ -64,7 +75,7 @@ Bu dosya kullanıcıya görünen önemli değişiklikleri özetler. Sürüm numa
 - Gelen modeller normalize edilir; eksik koleksiyonlar varsayılanlarla
   tamamlanır, geçersiz modeller reddedilir. Tek görsel sınırı 96 MiB.
 - `@udf-js/editor-adapter` yeni `handoff`, `page-number`, `document` ve
-  `base64` modülleriyle genişletildi; 169 birim testi geçiyor.
+  `base64` modülleriyle genişletildi; 172 birim testi geçiyor.
 - Denetim ve eylem planı: `docs/editor-denetim-raporu.md`.
 
 ## 0.3.8 — 2026-12-08

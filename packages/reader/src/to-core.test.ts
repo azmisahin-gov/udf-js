@@ -80,6 +80,12 @@ describe("convertUdfToDocument", () => {
     if (table?.type === "table") {
       expect(table.name).toBe("Detay");
       expect(table.columnWidths).toEqual([250]);
+      expect(table.border).toEqual({
+        width: 1.5,
+        style: "solid",
+        color: "#000000",
+        edges: ["top", "right", "bottom", "left"]
+      });
       expect(table.rows[0]?.height).toBe(20);
       expect(table.rows[0]?.cells[0]).toMatchObject({
         colSpan: 1,
@@ -95,6 +101,22 @@ describe("convertUdfToDocument", () => {
     }
   });
 
+
+  it("maps borderNone layout tables as borderless", () => {
+    const pool = "İmza\n";
+    const xml = '<template format_id="1.8"><content><![CDATA[' + pool + "]]></content>" +
+      pageFormat + '<elements><table tableName="İmza" columnCount="1" columnSpans="250" border="borderNone">' +
+      '<row><cell><paragraph><content startOffset="0" length="5"/></paragraph></cell></row></table></elements></template>';
+    const result = convertUdfToDocument(readUdf(makeUdf(xml)));
+    const table = result.document?.blocks[0];
+
+    expect(result.issues).toEqual([]);
+    expect(table?.type).toBe("table");
+    if (table?.type === "table") {
+      expect(table.border).toEqual({ width: 0, style: "none" });
+      expect(table.rows[0]?.cells[0]?.borders).toBeUndefined();
+    }
+  });
 
   it("maps paragraph indentation, spacing and extended character marks", () => {
     const pool = "Biçimli\n";

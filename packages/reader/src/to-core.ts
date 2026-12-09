@@ -2,6 +2,9 @@ import type {
   DocumentBlock,
   DocumentAsset,
   StyleDefinition,
+  TableBorder,
+  TableBorderEdge,
+  TableBorderStyle,
   TextMarks,
   ParagraphBlock,
   ParagraphRun,
@@ -356,10 +359,40 @@ function mapTable(
   path: string,
   mapBlocks: (blocks: UdfPreviewBlock[], path: string) => DocumentBlock[]
 ): DocumentBlock {
+  const borderName = (table.attributes.border ?? "").toLowerCase();
+  let tableBorder: TableBorder | undefined;
+  if (borderName === "bordernone" || borderName === "none") {
+    tableBorder = { width: 0, style: "none" };
+  } else if (borderName === "bordercell") {
+    const width = Number(table.attributes.borderWidth);
+    const rawStyle = (table.attributes.borderStyle ?? "").replace(/^borderStyle-/iu, "").toLowerCase();
+    const style: TableBorderStyle = ["none", "solid", "dotted", "dashed", "double"].includes(rawStyle)
+      ? rawStyle as TableBorderStyle
+      : "solid";
+    const spec = Number(table.attributes.borderSpec);
+    const edges: TableBorderEdge[] = [];
+    if (Number.isFinite(spec)) {
+      if (spec & 1) edges.push("top");
+      if (spec & 2) edges.push("right");
+      if (spec & 4) edges.push("bottom");
+      if (spec & 8) edges.push("left");
+    } else {
+      edges.push("top", "right", "bottom", "left");
+    }
+    const color = udfColorToCss(table.attributes.borderColor);
+    tableBorder = {
+      width: Number.isFinite(width) && width >= 0 ? width : 0.5,
+      style,
+      ...(color ? { color } : {}),
+      ...(edges.length ? { edges } : {})
+    };
+  }
+
   return {
     type: "table",
     ...(table.attributes.tableName ? { name: table.attributes.tableName } : {}),
     ...(table.columnWidthsPt?.length ? { columnWidths: table.columnWidthsPt } : {}),
+    ...(tableBorder ? { border: tableBorder } : {}),
     rows: table.rows.map((row, rowIndex) => ({
       ...(row.heightPt !== undefined ? { height: row.heightPt } : {}),
       cells: row.cells.map((cell, cellIndex) => {

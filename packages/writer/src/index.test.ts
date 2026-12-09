@@ -311,6 +311,42 @@ describe("UDF writer", () => {
     expect(getXmlText(getXmlChild(parsed.root, "content")!)).toBe("Adı\tNumara\n");
   });
 
+  it("writes table border width, color, edge mask and style", () => {
+    const document = createDocument();
+    document.blocks.push({
+      type: "table",
+      border: { width: 1.5, style: "solid", color: "#000000", edges: ["top", "bottom"] },
+      rows: [{
+        cells: [{ blocks: [{ type: "paragraph", runs: [{ type: "text", text: "Hücre" }] }] }]
+      }]
+    });
+
+    const { document: xml } = readWrittenXml(serializeUdfXml(document).bytes);
+    const table = allElements(xml.root, "table")[0]!;
+    expect(table.attributes).toMatchObject({
+      border: "borderCell",
+      borderWidth: "1.50",
+      borderColor: "-16777216",
+      borderSpec: "5",
+      borderStyle: "borderStyle-solid"
+    });
+  });
+
+  it("writes borderNone for borderless layout tables", () => {
+    const document = createDocument();
+    document.blocks.push({
+      type: "table",
+      border: { width: 0, style: "none", edges: [] },
+      rows: [{
+        cells: [{ blocks: [{ type: "paragraph", runs: [{ type: "text", text: "İmza" }] }] }]
+      }]
+    });
+
+    const { document: xml } = readWrittenXml(serializeUdfXml(document).bytes);
+    const table = allElements(xml.root, "table")[0]!;
+    expect(table.attributes.border).toBe("borderNone");
+  });
+
   it("includes the paragraph terminator in table-cell content ranges", () => {
     const document = createDocument();
     document.blocks.push({

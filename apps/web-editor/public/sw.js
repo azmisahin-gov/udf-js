@@ -1,5 +1,5 @@
 /* UDF-JS editor service worker: offline shell + automatic update checks. */
-const CACHE = "udf-js-editor-v3";
+const CACHE = "udf-js-editor-v4";
 const CORE = [
   "./",
   "./index.html",

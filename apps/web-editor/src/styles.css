@@ -696,3 +696,7 @@ body { overflow: hidden; }
   }
   .editor-table-tools { overflow-x: auto; flex-wrap: nowrap; }
 }
+
+/* Borderless tables (signature blocks, layout tables) */
+.editor-table.is-borderless td { border-color: transparent; }
+.thumb-table.is-borderless td { border-color: transparent; }

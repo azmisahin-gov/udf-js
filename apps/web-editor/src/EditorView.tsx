@@ -1071,6 +1071,30 @@ export default function EditorView({
     });
   }
 
+  function updateTableBorder(block: TableBlock, mode: "cell" | "none") {
+    commit(() => {
+      block.border = mode === "none"
+        ? { width: 0, style: "none", edges: [] }
+        : { width: 0.5, style: "solid", color: "#4a5568", edges: ["top", "right", "bottom", "left"] };
+    });
+  }
+
+  function updateTableBorderColor(block: TableBlock, color: string) {
+    commit(() => {
+      block.border = block.border && block.border.style !== "none"
+        ? { ...block.border, color }
+        : { width: 0.5, style: "solid", color, edges: ["top", "right", "bottom", "left"] };
+    });
+  }
+
+  function updateTableBorderWidth(block: TableBlock, width: number) {
+    commit(() => {
+      block.border = block.border && block.border.style !== "none"
+        ? { ...block.border, width }
+        : { width, style: "solid", color: "#4a5568", edges: ["top", "right", "bottom", "left"] };
+    });
+  }
+
   function deleteTableAt(tableIndex: number) {
     commit(() => {
       model.blocks.splice(tableIndex, 1);
@@ -1471,6 +1495,7 @@ export default function EditorView({
     }
     if (block.type === "table") {
       const totalWidth = block.columnWidths?.reduce((sum, width) => sum + width, 0) ?? 0;
+      const tableBorderless = block.border?.style === "none" || (block.border?.width ?? 0) <= 0;
       const cellSelected = selection?.kind === "cell" && selection.tableIndex === index;
       const rows = tableRange ? block.rows.slice(tableRange.start, tableRange.end) : block.rows;
       const toolsVisible = selectedTableIndex === index && (
@@ -1533,10 +1558,45 @@ export default function EditorView({
                 <option value="middle">Orta</option>
                 <option value="bottom">Alt</option>
               </select>
+              <label className="table-color-label" title="Tablo çerçevesi">
+                Çerçeve
+                <select
+                  className="table-align-select"
+                  aria-label="Tablo çerçevesi"
+                  value={tableBorderless ? "none" : "cell"}
+                  onChange={(event) => updateTableBorder(block, event.currentTarget.value as "cell" | "none")}
+                >
+                  <option value="cell">Hücreli</option>
+                  <option value="none">Kenarlıksız</option>
+                </select>
+              </label>
+              {!tableBorderless && (
+                <>
+                  <label className="table-color-label" title="Tablo kenarlık rengi">
+                    Kenar
+                    <input
+                      type="color"
+                      aria-label="Tablo kenarlık rengi"
+                      value={block.border?.color ?? "#4a5568"}
+                      onChange={(event) => updateTableBorderColor(block, event.currentTarget.value)}
+                    />
+                  </label>
+                  <select
+                    className="table-align-select"
+                    aria-label="Tablo kenarlık kalınlığı"
+                    value={String(block.border?.width ?? 0.5)}
+                    onChange={(event) => updateTableBorderWidth(block, Number(event.currentTarget.value))}
+                  >
+                    {[0.5, 1, 1.5, 2].map((width) => (
+                      <option key={width} value={String(width)}>{width} pt</option>
+                    ))}
+                  </select>
+                </>
+              )}
               <button type="button" className="danger" onClick={() => deleteTableAt(index)}>Tabloyu sil</button>
             </div>
           )}
-          <table className="editor-table">
+          <table className={`editor-table${tableBorderless ? " is-borderless" : ""}`}>
             {block.columnWidths && block.columnWidths.length > 0 && totalWidth > 0 && (
               <colgroup>
                 {block.columnWidths.map((width, columnIndex) => (

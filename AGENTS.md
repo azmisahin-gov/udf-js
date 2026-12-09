@@ -122,7 +122,9 @@ pnpm --filter @udf-js/playground demo        # SDK örnekleri
   veya araç çubuğu kaydırıcısıyla; en-boy oranı korunur.
 - **Tablo araçları:** satır üst/alt, sütun sol/sağ ekleme, satır/sütun silme,
   hücreyi temizleme, **hücre arka plan rengi**, **dikey hizalama**,
-  **sağdaki hücreyle birleştirme**, **birleşik hücreyi bölme** ve tabloyu silme.
+  **sağdaki hücreyle birleştirme**, **birleşik hücreyi bölme**, **Hücreli /
+  Kenarlıksız çerçeve**, kenarlık rengi/kalınlığı ve tabloyu silme. Kenarlıksız
+  tablo UDF'ye `border="borderNone"` olarak yazılır; imza bloklarında kullanılır.
   `rowSpan` içeren hücrelerde birleştirme/bölme güvenlik için reddedilir.
 - **Üst/alt bilgi:** araç çubuğundan paragraf eklenir ve düzenlenir; seçili
   üst/alt bilgi paragrafı **Sil** ile kaldırılır. **Sayfa no** paneliyle

@@ -29,7 +29,8 @@ version on focus and every 30 minutes; when one is ready the editor shows
   start number, font size) that is rendered in the editor, thumbnails, PDF and Word.
 - Custom page margins in millimetres, header/footer offsets, page orientation,
   paragraph left/right/first-line indents, text highlight, table-cell background
-  and vertical alignment, and table-cell merge/split.
+  and vertical alignment, table-cell merge/split, and **borderless / bordered
+  table** controls with border color and width.
 - **Tab** inserts a real UDF tab; **Enter** splits paragraphs in the body,
   header/footer and table cells; **Paragraph add** and quick indent buttons keep
   the caret in the new paragraph.

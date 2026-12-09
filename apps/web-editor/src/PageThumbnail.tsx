@@ -102,8 +102,9 @@ function StaticTable({
   const rows = range ? block.rows.slice(range.start, range.end) : block.rows;
   const total = block.columnWidths?.reduce((sum, value) => sum + value, 0) ?? 0;
   const borderColor = block.border?.color ?? "#8a94a6";
+  const borderless = block.border?.style === "none" || (block.border?.width ?? 0) <= 0;
   return (
-    <table className="thumb-table" style={{ borderColor }}>
+    <table className={`thumb-table${borderless ? " is-borderless" : ""}`} style={{ borderColor }}>
       {block.columnWidths && block.columnWidths.length > 0 && total > 0 && (
         <colgroup>
           {block.columnWidths.map((width, index) => (

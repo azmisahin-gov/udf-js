@@ -22,7 +22,7 @@ kullanımını doğrudan etkileyen dört boşluk öne çıktı:
    açabiliyor, kayıt öncesi model doğrulanmıyordu.
 
 Bu maddelerin tamamı giderildi; sayfa ayarları, paragraf girintileri, vurgu
-rengi, tablo hücresi biçimlendirme ve hücre birleştirme/bölme eklendi. 169 birim
+rengi, tablo hücresi biçimlendirme ve hücre birleştirme/bölme eklendi. 172 birim
 testi, typecheck ve üretim derlemesi geçiyor.
 
 ## 2. Bulgular
@@ -85,7 +85,7 @@ testi, typecheck ve üretim derlemesi geçiyor.
 
 ```bash
 pnpm typecheck   # 23 görev başarılı
-pnpm test        # 22 dosya, 169 test başarılı
+pnpm test        # 22 dosya, 172 test başarılı
 pnpm build       # 12 görev başarılı
 ```
 
@@ -99,7 +99,7 @@ Tarayıcıda elle doğrulananlar:
   `udf-js:document-saved` ile 591 baytlık UDF geri gönderimi çalışıyor.
 - `Gönder` düğmesi yalnızca ana uygulama bağlıyken görünüyor.
 
-## 4.1 Kullanıcı geri bildirimi turu (0.4.1)
+## 4.1 Kullanıcı geri bildirimi turu (0.4.1–0.4.2)
 
 Saha kullanıcısından gelen geri bildirimler üzerine ek düzeltmeler yapıldı:
 
@@ -111,6 +111,9 @@ Saha kullanıcısından gelen geri bildirimler üzerine ek düzeltmeler yapıld�
   girinti artır/azalt düğmeleri eklendi.
 - Hizalama düğmeleri tıklanırken imleç korunur; yazarken kelime/karakter sayısı
   180 ms içinde güncellenir, sayfalama odak kaybında yenilenir.
+- **Tablo çerçevesi:** Hücreli / Kenarlıksız seçimi, kenarlık rengi ve kalınlığı
+  eklendi. Kenarlıksız tablolar UDF'ye `border="borderNone"` olarak yazılır ve
+  imza bloklarında kullanılabilir.
 - **UYAP imleç sorunu:** Writer, paragraf sonu `\n` karakterini son metin
   aralığına dahil eder. Böylece UYAP Editör'de cümlenin son karakterine ve satır
   sonuna imleç gelebilir. Tablo hücresi paragrafları da aynı kuralı izler.

@@ -537,8 +537,26 @@ function serializeBlock(
             formatNumber(value, path + ".columnWidths[" + index + "]", 1, 3000, 0)
           ).join(",") + '"'
         : "";
+      const borderless = block.border?.style === "none" ||
+        (block.border !== undefined && block.border.width <= 0) ||
+        (block.border?.edges !== undefined && block.border.edges.length === 0);
+      let borderAttributes = "";
+      if (!borderless && block.border) {
+        const edges = block.border.edges ?? ["top", "right", "bottom", "left"];
+        const borderSpec =
+          (edges.includes("top") ? 1 : 0) |
+          (edges.includes("right") ? 2 : 0) |
+          (edges.includes("bottom") ? 4 : 0) |
+          (edges.includes("left") ? 8 : 0);
+        borderAttributes =
+          ' borderWidth="' + formatNumber(block.border.width, path + ".border.width", 0.01, 20) + '"' +
+          (block.border.color ? ' borderColor="' + colorToArgb(block.border.color, path + ".border.color") + '"' : "") +
+          ' borderSpec="' + borderSpec + '"' +
+          ' borderStyle="borderStyle-' + block.border.style + '"';
+      }
       return '<table tableName="' + escapeXmlAttribute(tableName) + '" columnCount="' + columnCount + '"' +
-        widths + ' border="borderCell">' + rows + "</table>";
+        widths + ' border="' + (borderless ? "borderNone" : "borderCell") + '"' + borderAttributes + ">" +
+        rows + "</table>";
     }
     default:
       return fail("Unsupported document block type", path);
